@@ -7,6 +7,7 @@ const Game={
  hp:100,maxHp:100,ult:0,wave:1,score:0,combo:0,comboT:0,atkMul:1,ultMul:1,dodgeMul:1,
  dashT:0,dashCd:0,parryT:0,parryCd:0,swingT:0,comboStep:0,slowmo:0,slowDeadline:0,
  hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,moveAmt:0,ultT:0,parryFlash:0,animT:0,trailT:0,
+ camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
  init(){
   this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090616);
   this.scene.fog=new THREE.Fog(0x090616,18,46);
@@ -43,14 +44,44 @@ const Game={
    if(e.code==="KeyL"||e.code==="KeyQ")this.ultAttack();});
   addEventListener("keyup",e=>{this.keys[e.code]=false;});
   addEventListener("blur",()=>{this.keys={};});
-  this.renderer.domElement.addEventListener("pointerdown",()=>{if(this.state==="play")this.attack();});
+  this.initCameraControls();
   this.tryLoadEveOBJ();
   requestAnimationFrame(ts=>this.loop(ts));
  },
+ toggleCamera(force){
+  const on=force!==undefined?force:!this.camMode;
+  if(on===this.camMode)return;
+  this.camMode=on;
+  const ui=document.getElementById("camera-ui");
+  if(on){this.camPrevState=this.state;this.camYaw=this.face+Math.PI;this.camPitch=0.30;this.camDist=4.2;
+   if(ui)ui.style.display="flex";
+   document.getElementById("touch-ui").style.display="none";}
+  else{if(ui)ui.style.display="none";
+   if(this.state==="play")document.getElementById("touch-ui").style.display="block";}},
+ initCameraControls(){
+  const el=this.renderer.domElement,ptrs=new Map();let lastPinch=0;
+  el.addEventListener("pointerdown",e=>{
+   if(!this.camMode){if(this.state==="play")this.attack();return;}
+   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   try{el.setPointerCapture(e.pointerId);}catch(err){}});
+  el.addEventListener("pointermove",e=>{
+   if(!this.camMode||!ptrs.has(e.pointerId))return;
+   const p=ptrs.get(e.pointerId);
+   if(ptrs.size===1){this.camYaw-=(e.clientX-p.x)*0.008;
+    this.camPitch=Math.max(-0.25,Math.min(1.15,this.camPitch+(e.clientY-p.y)*0.006));}
+   p.x=e.clientX;p.y=e.clientY;
+   if(ptrs.size===2){const a=[...ptrs.values()];
+    const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+    if(lastPinch)this.camDist=Math.max(1.6,Math.min(9,this.camDist*lastPinch/d));
+    lastPinch=d;}});
+  const end=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)lastPinch=0;};
+  el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
+  el.addEventListener("wheel",e=>{if(!this.camMode)return;e.preventDefault();
+   this.camDist=Math.max(1.6,Math.min(9,this.camDist*(e.deltaY>0?1.12:0.89)));},{passive:false});},
  rebuildHero(){if(this.hero)this.scene.remove(this.hero);
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
- async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion3");if(!r.ok)return;
+ async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion4");if(!r.ok)return;
    const txt=await r.text();if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
@@ -161,7 +192,7 @@ const Game={
   const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml;}
   const wantMove=this.state==="play"?Math.min(1,ml):0;
   this.moveAmt+=(wantMove-this.moveAmt)*Math.min(1,rawDt*10);
-  this.animT+=rawDt*(0.6+this.moveAmt*1.5);
+  this.animT+=rawDt*(0.55+this.moveAmt*1.05);
   for(const k of["ultT","parryFlash"])this[k]=Math.max(0,(this[k]||0)-rawDt);
   if(this.hero){const u=this.hero.userData;
    const sw=this.swingT>0?Math.sin((0.32-this.swingT)/0.32*Math.PI):0;
@@ -169,17 +200,17 @@ const Game={
    const lunge=sw*0.55;
    this.hero.position.set(this.pos.x+Math.sin(this.face)*lunge,0,
     this.pos.z+Math.cos(this.face)*lunge);
-   this.hero.position.y=(this.dashT>0?0.22:Math.abs(Math.sin(this.animT*11))*0.14*this.moveAmt
-    +Math.sin(tNow*2.1)*0.03*(1-this.moveAmt))+Math.sin(ultP*Math.PI)*0.85;
+   this.hero.position.y=(this.dashT>0?0.16:Math.abs(Math.sin(this.animT*8.2))*0.06*this.moveAmt
+    +Math.sin(tNow*1.8)*0.015*(1-this.moveAmt))+Math.sin(ultP*Math.PI)*0.85;
    this.hero.rotation.y=this.face+(this.ultT>0?ultP*Math.PI*2:0);
-   this.hero.rotation.x=(this.dashT>0?0.38:0.10*this.moveAmt)+sw*0.18-(this.parryFlash>0?0.12:0);
-   this.hero.rotation.z=Math.sin(this.animT*11)*0.05*this.moveAmt;
-   if(u.armR){u.armR.rotation.x=-sw*2.6+(this.parryT>0?-1.2:Math.sin(this.animT*11)*0.75*this.moveAmt);
+   this.hero.rotation.x=(this.dashT>0?0.26:0.06*this.moveAmt)+sw*0.12-(this.parryFlash>0?0.08:0);
+   this.hero.rotation.z=Math.sin(this.animT*8.2)*0.025*this.moveAmt;
+   if(u.armR){u.armR.rotation.x=-sw*2.6+(this.parryT>0?-1.2:Math.sin(this.animT*8.2)*0.5*this.moveAmt);
     u.armR.rotation.z=-0.5+sw*1.0;}
-   if(u.armL)u.armL.rotation.x=-Math.sin(this.animT*11)*0.75*this.moveAmt-(this.parryT>0?0.7:0);
-   if(u.legL)u.legL.rotation.x=Math.sin(this.animT*11)*0.85*this.moveAmt;
-   if(u.legR)u.legR.rotation.x=-Math.sin(this.animT*11)*0.85*this.moveAmt;
-   if(u.skirt)u.skirt.rotation.y=Math.sin(tNow*3)*0.12+this.moveAmt*Math.sin(this.animT*11)*0.15;
+   if(u.armL)u.armL.rotation.x=-Math.sin(this.animT*8.2)*0.5*this.moveAmt-(this.parryT>0?0.7:0);
+   if(u.legL)u.legL.rotation.x=Math.sin(this.animT*8.2)*0.55*this.moveAmt;
+   if(u.legR)u.legR.rotation.x=-Math.sin(this.animT*8.2)*0.55*this.moveAmt;
+   if(u.skirt)u.skirt.rotation.y=Math.sin(tNow*3)*0.12+this.moveAmt*Math.sin(this.animT*8.2)*0.08;
    if(u.ring){u.ring.rotation.z=tNow*2;const rp=1+Math.sin(tNow*4)*0.06+(this.parryFlash>0?0.5:0);
     u.ring.scale.set(rp,rp,1);}
    if(u.arc){u.arc.visible=sw>0.03;u.arc.material.opacity=sw*0.9;
@@ -187,7 +218,7 @@ const Game={
     const as=0.8+sw*0.55;u.arc.scale.set(as,as,as);}
    if(u.anim&&u.anim.uniforms){const un=u.anim.uniforms;
     un.uTime.value=this.animT;un.uMove.value=this.moveAmt;
-    un.uSwing.value=sw*(this.comboStep%2?-1.15:1.15);
+    un.uSwing.value=sw*(this.comboStep%2?-0.75:0.75);
     un.uDash.value=this.dashT>0?1:0;
     un.uParry.value=this.parryFlash>0?1:0;
     un.uUlt.value=this.ultT>0?Math.sin(ultP*Math.PI):0;}
@@ -197,6 +228,14 @@ const Game={
   if(this.ghost&&this.remoteState){const r=this.remoteState;
    this.ghost.position.lerp(new THREE.Vector3(r.x,0,r.z),0.25);this.ghost.rotation.y=r.face||0;}
   const portrait=innerWidth<innerHeight;
+  if(this.camMode){ // close-up appreciate orbit around hero
+   const cy=1.45;
+   this.camera.position.set(
+    this.pos.x+Math.sin(this.camYaw)*Math.cos(this.camPitch)*this.camDist,
+    cy+Math.sin(this.camPitch)*this.camDist,
+    this.pos.z+Math.cos(this.camYaw)*Math.cos(this.camPitch)*this.camDist);
+   this.camera.lookAt(this.pos.x,cy,this.pos.z);
+   this.renderer.render(this.scene,this.camera);return;}
   this.camera.position.set(this.pos.x,portrait?13.5:10.5,this.pos.z+(portrait?13:11.5));
   this.camera.lookAt(this.pos.x,1.1,this.pos.z-(portrait?2.2:1.5));
   if(this.state!=="play"){this.renderer.render(this.scene,this.camera);return;}

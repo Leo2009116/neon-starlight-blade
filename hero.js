@@ -73,12 +73,12 @@ const HeroFactory={
      float side=sign(position.x);
      float legW=(1.0-smoothstep(0.15,1.45,position.y))*step(0.07,abs(position.x));
      float armW=smoothstep(0.30,0.52,abs(position.x))*(1.0-smoothstep(1.95,2.35,position.y))*smoothstep(0.85,1.25,position.y);
-     float runPh=uTime*11.0;
-     transformed.z+=sin(runPh+side*3.14159)*0.30*legW*uMove;
-     transformed.y+=max(0.0,cos(runPh+side*3.14159))*0.10*legW*uMove;
-     transformed.z+=sin(runPh-side*3.14159)*0.20*armW*uMove;
-     transformed.x+=sin(uTime*1.7+position.y*2.2)*0.012*smoothstep(1.2,2.4,position.y);
-     transformed.y+=sin(uTime*2.1)*0.018*smoothstep(1.1,2.0,position.y)*(1.0-uMove);
+     float runPh=uTime*8.2;
+     transformed.z+=sin(runPh+side*3.14159)*0.15*legW*uMove;
+     transformed.y+=max(0.0,cos(runPh+side*3.14159))*0.045*legW*uMove;
+     transformed.z+=sin(runPh-side*3.14159)*0.09*armW*uMove;
+     transformed.x+=sin(uTime*1.4+position.y*1.6)*0.006*smoothstep(1.2,2.4,position.y);
+     transformed.y+=sin(uTime*1.8)*0.010*smoothstep(1.1,2.0,position.y)*(1.0-uMove);
      float twist=uSwing*smoothstep(0.9,2.1,position.y);
      float ca=cos(twist),sa=sin(twist);
      transformed.xz=mat2(ca,-sa,sa,ca)*transformed.xz;
@@ -94,6 +94,29 @@ const HeroFactory={
     blending:THREE.AdditiveBlending,depthWrite:false}));
   arc.position.set(0,1.45,0.25);arc.rotation.set(0.4,0,-0.7);arc.visible=false;
   return arc;},
+ // Bake a natural A-pose: arms lowered toward body around shoulder pivots,
+ // slight elbow bend forward, relaxed leg stance, gentle head tilt.
+ // Smooth region weights avoid seams/tearing at region borders.
+ naturalPose(x,y,z){
+  const sm=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+  const side=x<0?-1:1,ax=Math.abs(x);
+  // arms: rotate down/inward about shoulder (±0.27, 2.02)
+  const armW=sm(0.30,0.44,ax)*(1-sm(2.08,2.28,y))*sm(0.72,1.05,y);
+  if(armW>0){const px=0.27*side,py=2.02,ang=-side*0.20*armW;
+   const dx=x-px,dy=y-py,ca=Math.cos(ang),sa=Math.sin(ang);
+   x=px+dx*ca-dy*sa;y=py+dx*sa+dy*ca;
+   // elbow/forearm bends slightly forward + inward
+   const elb=sm(1.62,1.30,y)*armW;
+   z+=elb*0.13;x-=side*elb*0.035;}
+  // legs: slight outward stance + one foot a touch forward
+  const legW=(1-sm(1.18,1.48,y))*sm(0.05,0.16,ax);
+  if(legW>0){x+=side*legW*(1.35-y)*0.045;
+   z+=(side>0?1:-0.55)*legW*(1.30-y)*0.05;}
+  // head/hair gentle tilt
+  const headW=sm(2.22,2.45,y);
+  if(headW>0){const ang=0.045*headW,dx=x,dy=y-2.30;
+   x=dx*Math.cos(ang)-dy*Math.sin(ang);y=2.30+dx*Math.sin(ang)+dy*Math.cos(ang);}
+  return[x,y,z];},
  parseOBJ(text,color){
   const verts=[],cols=[],idx=[];let hasCol=false;
   for(const line of text.split(/\r?\n/)){
@@ -124,7 +147,8 @@ const HeroFactory={
      const k=c.join(",");votes[k]=(votes[k]||0)+1;}
     fc=Object.keys(votes).sort((a,b)=>votes[b]-votes[a])[0].split(",").map(Number);}
    for(const id of ids){
-    pos.push((sp[id*3]-cx)*s,(sp[id*3+1]-bb.min.y)*s,(sp[id*3+2]-cz)*s);
+    const pp=this.naturalPose((sp[id*3]-cx)*s,(sp[id*3+1]-bb.min.y)*s,(sp[id*3+2]-cz)*s);
+    pos.push(pp[0],pp[1],pp[2]);
     nor.push(sn[id*3],sn[id*3+1],sn[id*3+2]);col.push(fc[0],fc[1],fc[2]);}}
   const geo=new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));

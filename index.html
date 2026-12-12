@@ -39,6 +39,12 @@ body{margin:0;overflow:hidden;background:#090616;color:#eaf6ff;font-family:Rajdh
 #btn-ult{right:26px;bottom:122px;width:62px;height:62px;background:rgba(255,210,0,.4);opacity:.55}
 #btn-ult.ready{opacity:1;background:rgba(255,210,0,.9);color:#1a0933;box-shadow:0 0 22px #ffe600}
 #btn-pause{right:16px;top:96px;width:44px;height:44px;background:rgba(20,16,50,.7);font-size:12px}
+#btn-camera{right:16px;top:148px;width:48px;height:48px;background:rgba(0,212,255,.35);font-size:20px}
+#camera-ui{position:fixed;left:0;right:0;bottom:calc(var(--sab,0px) + 18px);z-index:30;display:none;
+ flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#camera-ui .cam-hint{font-family:Orbitron,"Noto Sans TC";color:#7ef9ff;background:rgba(8,4,24,.75);
+ border:1px solid #7ef9ff66;padding:7px 16px;font-size:14px}
+#camera-ui button{pointer-events:auto}
 .screen{position:fixed;inset:0;background:radial-gradient(circle at center,rgba(28,12,58,.88),rgba(8,4,20,.96));display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20;padding:20px;text-align:center;overflow-y:auto}
 .title{font-family:Audiowide,"Noto Sans TC";font-size:clamp(30px,7vw,56px);background:linear-gradient(90deg,#7ef9ff,#ff5ee0,#ffe600);-webkit-background-clip:text;color:transparent;margin:0 0 6px;filter:drop-shadow(0 0 18px rgba(255,94,224,.5))}
 .sub{color:#c7d0ff;max-width:520px}
@@ -82,6 +88,7 @@ label.god-row{display:block;margin:9px;font-family:Orbitron,"Noto Sans TC"}
 #btn-parry{right:calc(var(--sar) + 112px);bottom:calc(var(--sab) + 112px);width:64px;height:64px}
 #btn-ult{right:calc(var(--sar) + 24px);bottom:calc(var(--sab) + 128px);width:70px;height:70px}
 #btn-pause{right:calc(var(--sar) + 14px);top:calc(var(--sat) + 104px);width:48px;height:48px}
+#btn-camera{right:calc(var(--sar) + 14px);top:calc(var(--sat) + 162px);width:52px;height:52px}
 .screen{padding:calc(var(--sat) + 18px) calc(var(--sar) + 16px) calc(var(--sab) + 18px) calc(var(--sal) + 16px);
  justify-content:flex-start;padding-top:calc(var(--sat) + 6vh)}
 .neon-btn{min-height:48px}
@@ -123,7 +130,10 @@ label.god-row{display:block;margin:9px;font-family:Orbitron,"Noto Sans TC"}
  <div id="btn-dodge" class="btn-act" data-i18n="dodge">DODGE</div>
  <div id="btn-atk" class="btn-act" data-i18n="atk">ATK</div>
  <div id="btn-pause" class="btn-act">❚❚</div>
+ <div id="btn-camera" class="btn-act" title="Camera">📷</div>
 </div>
+<div id="camera-ui"><div class="cam-hint" data-i18n="camera_hint">Drag to orbit · Pinch to zoom</div>
+ <button class="neon-btn primary" id="btn-camera-exit" data-i18n="camera_exit">EXIT CAMERA</button></div>
 <div id="layout-editor">
  <span data-i18n="size">Size</span><input type="range" id="lay-size" min="0.6" max="1.8" step="0.05" value="1">
  <span data-i18n="opacity">Opacity</span><input type="range" id="lay-opacity" min="0.2" max="1" step="0.05" value="1"><br>
@@ -206,7 +216,7 @@ label.god-row{display:block;margin:9px;font-family:Orbitron,"Noto Sans TC"}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
- var VERSION="20261212-fusion3";
+ var VERSION="20261212-fusion4";
  var FILES=["data.js","save.js","systems.js","gacha.js","hero.js","net.js","diy.js","engine.js","ui.js","main.js"];
  var i=0;
  function fail(){document.getElementById("load-error").style.display="flex";}

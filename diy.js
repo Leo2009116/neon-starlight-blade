@@ -1,7 +1,7 @@
 // PUBG-style layout editor: drag real HUD buttons, size + opacity, persist.
 const DiySys={
  editing:false,selected:null,draft:null,
- buttons(){return["atk","dodge","parry","ult","pause"].map(k=>({k,el:document.getElementById("btn-"+k)})).filter(x=>x.el);},
+ buttons(){return["atk","dodge","parry","ult","pause","camera"].map(k=>({k,el:document.getElementById("btn-"+k)})).filter(x=>x.el);},
  applyLayout(layout){layout=layout||SaveSys.data.layout||{};
   for(const{k,el}of this.buttons()){const L=layout[k]||{x:0,y:0,scale:1,opacity:1};
    el.style.transform=`translate(${L.x}px,${L.y}px) scale(${L.scale})`;el.style.opacity=L.opacity;}},

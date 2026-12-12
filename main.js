@@ -30,6 +30,8 @@
   b.addEventListener("click",()=>UI.applyUpgrade(b.dataset.upgrade)));
  press("btn-atk",()=>Game.attack());press("btn-dodge",()=>Game.dodge());
  press("btn-parry",()=>Game.parry());press("btn-ult",()=>Game.ultAttack());
+ press("btn-camera",()=>Game.toggleCamera(true));
+ bind("btn-camera-exit",()=>Game.toggleCamera(false));
  press("btn-pause",()=>{if(Game.state==="play"){Game.state="pause";UI.showPanel("pause-screen");}});
  bind("btn-resume",()=>{Game.state="play";UI.showGame();});
  bind("btn-quit",()=>{Net.close();UI.showMenu();});
@@ -77,5 +79,5 @@
   catch(e){UI.lobbyStatus("✕ "+e.message);}});
  bind("btn-start-match",()=>{Net.send({kind:"start"});Game.start(true);});
  if("serviceWorker" in navigator&&location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion3").catch(()=>{});
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion4").catch(()=>{});
 })();
