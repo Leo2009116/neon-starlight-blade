@@ -78,6 +78,24 @@
   try{await Net.connect(code,"client");UI.lobbyStatus(t("waiting")+" "+code);UI.renderLobby();}
   catch(e){UI.lobbyStatus("✕ "+e.message);}});
  bind("btn-start-match",()=>{Net.send({kind:"start"});Game.start(true);});
- if("serviceWorker" in navigator&&location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion4").catch(()=>{});
+ // Hot update: poll version.json (never cached); banner -> reload into new build.
+ // Previously only hardcoded ?v= + SW existed, so an open page never learned of
+ // a new deploy (Cloudflare static + cached index) until manual refresh.
+ let updateShown=false;
+ const checkUpdate=async()=>{if(updateShown)return;
+  try{const r=await fetch("version.json?ts="+Date.now(),{cache:"no-store"});
+   if(!r.ok)return;const j=await r.json();
+   if(j.version&&window.APP_VERSION&&j.version!==window.APP_VERSION){
+    updateShown=true;$("update-banner").classList.add("show");}}catch(e){}};
+ bind("btn-update-now",async()=>{
+  try{if("serviceWorker" in navigator){const reg=await navigator.serviceWorker.getRegistration();
+   if(reg)await reg.update();}}catch(e){}
+  location.reload();});
+ setTimeout(checkUpdate,4000);setInterval(checkUpdate,60000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate();});
+ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
+  const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+   if(hadController&&!reloaded){reloaded=true;location.reload();}});
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion5").catch(()=>{});}
 })();

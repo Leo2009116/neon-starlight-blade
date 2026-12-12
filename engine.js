@@ -7,7 +7,7 @@ const Game={
  hp:100,maxHp:100,ult:0,wave:1,score:0,combo:0,comboT:0,atkMul:1,ultMul:1,dodgeMul:1,
  dashT:0,dashCd:0,parryT:0,parryCd:0,swingT:0,comboStep:0,slowmo:0,slowDeadline:0,
  hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,moveAmt:0,ultT:0,parryFlash:0,animT:0,trailT:0,
- camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
+ wear:0,camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
  init(){
   this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090616);
   this.scene.fog=new THREE.Fog(0x090616,18,46);
@@ -81,7 +81,7 @@ const Game={
  rebuildHero(){if(this.hero)this.scene.remove(this.hero);
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
- async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion4");if(!r.ok)return;
+ async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion5");if(!r.ok)return;
    const txt=await r.text();if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
@@ -93,7 +93,7 @@ const Game={
   this.maxHp=this.stats.hp;this.hp=this.maxHp;this.ult=SaveSys.data.god.infult?100:0;
   this.wave=1;this.score=0;this.combo=0;this.atkMul=1;this.ultMul=1;this.dodgeMul=1;
   this.pos.set(0,0,4);this.face=Math.PI;this.dashT=this.dashCd=this.parryT=this.parryCd=0;
-  this.slowmo=0;this.clearField();this.spawnWave();
+  this.slowmo=0;this.wear=0;HeroFactory.applyWear(this.hero,0);this.clearField();this.spawnWave();
   this.state="play";UI.showGame();UI.updateHud();},
  clearField(){for(const e of this.enemies)this.scene.remove(e.mesh);this.enemies=[];
   for(const p of this.particles)this.scene.remove(p.mesh);this.particles=[];},
@@ -168,7 +168,7 @@ const Game={
    this.startSlowmo();UI.callout(t("perfect_dodge"));AudioSys.beep(1320,0.2,"sine");
    UI.updateHud();return;}
   if(this.dashT>0||this.hurtCd>0||SaveSys.data.god.invincible)return;
-  this.hp-=e.dmg;this.hurtCd=0.7;this.combo=0;AudioSys.beep(110,0.25,"sawtooth");
+  this.hp-=e.dmg;this.hurtCd=0.7;this.updateWear();this.combo=0;AudioSys.beep(110,0.25,"sawtooth");
   this.burst(this.pos.clone().setY(1.4),0xff3355,16);UI.updateHud();
   if(this.hp<=0)this.gameOver();},
  startSlowmo(){this.slowmo=0.7;this.slowDeadline=performance.now()+900;},
@@ -176,7 +176,10 @@ const Game={
   d.bestWave=Math.max(d.bestWave,this.wave);d.bestScore=Math.max(d.bestScore,this.score);
   d.coins+=this.score;d.gems+=this.wave*20;SaveSys.save();Systems.checkAchievements();
   UI.showGameOver();},
- waveClear(){this.wave++;SaveSys.data.bestWave=Math.max(SaveSys.data.bestWave,this.wave);
+ updateWear(){const hpLoss=1-Math.max(0,this.hp)/this.maxHp;
+  this.wear=Math.max(0,Math.min(1,hpLoss*0.78+Math.min(this.wave-1,10)*0.022));
+  HeroFactory.applyWear(this.hero,this.wear);},
+ waveClear(){this.wave++;this.updateWear();SaveSys.data.bestWave=Math.max(SaveSys.data.bestWave,this.wave);
   SaveSys.data.gems+=30;SaveSys.save();Systems.checkAchievements();
   this.state="upgrade";UI.showUpgrade();},
  loop(ts){requestAnimationFrame(t2=>this.loop(t2));

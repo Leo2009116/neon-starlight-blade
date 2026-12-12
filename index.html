@@ -22,6 +22,8 @@ body{margin:0;overflow:hidden;background:#090616;color:#eaf6ff;font-family:Rajdh
 #combo-txt{font-family:Orbitron;color:#7ef9ff}
 #callout{position:fixed;top:28%;left:50%;transform:translate(-50%,-50%) scale(.8);font-family:Audiowide,"Noto Sans TC";font-size:30px;color:#00f7ff;text-shadow:0 0 22px #00f7ff;opacity:0;pointer-events:none;transition:.18s;z-index:9}
 #callout.show{opacity:1;transform:translate(-50%,-50%) scale(1.1)}
+#update-banner{position:fixed;top:calc(var(--sat,0px) + 10px);left:50%;transform:translateX(-50%);z-index:80;display:none;align-items:center;gap:10px;background:rgba(10,8,32,.95);border:1px solid #ffe600;color:#ffe600;padding:8px 14px;font-family:Orbitron,"Noto Sans TC";box-shadow:0 0 18px #ffe60066}
+#update-banner.show{display:flex}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(10,8,32,.92);border:1px solid #7ef9ff;color:#7ef9ff;padding:8px 18px;opacity:0;transition:.25s;z-index:60;pointer-events:none;font-family:Orbitron,"Noto Sans TC"}
 #toast.show{opacity:1}
 #dmg-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:6}
@@ -113,6 +115,7 @@ label.god-row{display:block;margin:9px;font-family:Orbitron,"Noto Sans TC"}
 }
 </style></head><body>
 <div id="game-canvas"></div>
+<div id="update-banner"><span data-i18n="update_available">有新版本 ✦</span><button class="neon-btn small" id="btn-update-now" data-i18n="update_now">立即更新</button></div>
 <div id="callout"></div><div id="dmg-layer"></div><div id="toast"></div>
 <div id="hud">
  <div><div class="char-name" id="char-name">✦ LUNA</div>
@@ -216,7 +219,7 @@ label.god-row{display:block;margin:9px;font-family:Orbitron,"Noto Sans TC"}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
- var VERSION="20261212-fusion4";
+ var VERSION="20261212-fusion5";window.APP_VERSION=VERSION;
  var FILES=["data.js","save.js","systems.js","gacha.js","hero.js","net.js","diy.js","engine.js","ui.js","main.js"];
  var i=0;
  function fail(){document.getElementById("load-error").style.display="flex";}

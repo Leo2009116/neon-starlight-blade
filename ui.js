@@ -37,7 +37,7 @@ const UI={
  applyUpgrade(kind){if(kind==="heal")Game.hp=Math.min(Game.maxHp,Game.hp+Game.maxHp*0.4);
   if(kind==="atk")Game.atkMul*=1.2;if(kind==="ult")Game.ultMul*=1.5;
   if(kind==="dodge")Game.dodgeMul*=0.75;
-  Game.spawnWave();Game.state="play";this.showGame();this.updateHud();},
+  Game.updateWear();Game.spawnWave();Game.state="play";this.showGame();this.updateHud();},
  showGameOver(){this.el("hud").style.display="none";this.el("touch-ui").style.display="none";
   this.el("go-stats").textContent=t("wave")+" "+Game.wave+" · "+t("score")+" "+Game.score+
    " · +◎"+Game.score+" +◆"+(Game.wave*20);

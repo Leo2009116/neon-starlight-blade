@@ -41,7 +41,7 @@ const HeroFactory={
   armR.add(blade);armR.rotation.z=-0.5;g.add(armR);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.035,8,40),glow);
   ring.rotation.x=Math.PI/2;ring.position.y=0.06;g.add(ring);
-  g.userData={armR,armL,blade,ring,skirt,legL:g.userData.legL,legR:g.userData.legR,arc:this.makeSlashArc(b.color)};
+  g.userData={wearMats:[dress,hair],armR,armL,blade,ring,skirt,legL:g.userData.legL,legR:g.userData.legR,arc:this.makeSlashArc(b.color)};
   g.add(g.userData.arc);
   g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
   return g;},
@@ -52,13 +52,13 @@ const HeroFactory={
  // colors (below) stop interpolation glitter between material regions.
  paletteColor(r,g,b,y){
   const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-  if(mx<0.09)return[0.13,0.09,0.18];                    // dark hair
-  if(r>0.42&&r>g*1.18&&g>b*1.12)return[0.96,0.76,0.62]; // skin
-  if(b>r*1.25&&b>0.45)return[0.25,0.85,1.0];            // neon cyan accent
-  if(mx<0.34)return[0.16,0.19,0.30];                    // dark suit panels
-  if(mx-mn<0.10&&mx>0.55)return[0.90,0.93,0.98];        // white/silver suit
-  if(y<0.55)return[0.20,0.16,0.34];                     // boots
-  return[0.78,0.82,0.92];},                             // silver suit
+  if(mx<0.09)return[0.07,0.05,0.15];                    // dark hair
+  if(r>0.42&&r>g*1.18&&g>b*1.12)return[1.0,0.71,0.54]; // skin
+  if(b>r*1.25&&b>0.45)return[0.08,0.85,1.0];            // neon cyan accent
+  if(mx<0.34)return[0.09,0.11,0.23];                    // dark suit panels
+  if(mx-mn<0.10&&mx>0.55)return[0.97,0.98,1.0];        // white/silver suit
+  if(y<0.55)return[0.13,0.09,0.27];                     // boots
+  return[0.70,0.79,0.96];},                             // silver suit
  // Procedural animation shader (no skeleton): breathing, run limb swing by
  // height/side regions, attack twist, dash lean, parry/ult lift.
  makeEveMaterial(){
@@ -154,6 +154,7 @@ const HeroFactory={
   geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
   geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  geo.userData.baseColor=new Float32Array(col);
   const mesh=new THREE.Mesh(geo,this.makeEveMaterial());
   mesh.castShadow=true;mesh.frustumCulled=false;
   const g=new THREE.Group();g.add(mesh);
@@ -164,9 +165,37 @@ const HeroFactory={
   g.userData={armR:new THREE.Group(),armL:new THREE.Group(),ring,skirt:null,
    isOBJ:true,arc,anim:{mesh,uniforms:mesh.material.userData.uniforms}};
   return g;},
+ // Battle-worn suit (tasteful): scuffs/dirt + torn OUTER panels revealing a
+ // dark underlayer/armor beneath — always fully covered, never skin/nudity.
+ // wear 0..1 scales with HP loss + waves; heal/new run repairs (wear drops).
+ applyWear(hero,wear){
+  wear=Math.max(0,Math.min(1,wear||0));
+  if(!hero)return;
+  const stage=Math.round(wear*20);
+  if(hero.userData._wearStage===stage)return;hero.userData._wearStage=stage;
+  if(hero.userData.wearMats)for(const m of hero.userData.wearMats){
+   if(m.userData._base===undefined)m.userData._base=m.color.getHex();
+   m.color.setHex(m.userData._base).multiplyScalar(1-wear*0.38);}
+  hero.traverse(o=>{
+   if(!o.isMesh||!o.geometry||!o.geometry.userData.baseColor)return;
+   const base=o.geometry.userData.baseColor,posA=o.geometry.attributes.position.array;
+   const colA=o.geometry.attributes.color.array;
+   const under=[0.06,0.07,0.13]; // dark underlayer/armor under torn panels
+   for(let i=0;i<base.length;i+=3){
+    const r=base[i],g=base[i+1],b=base[i+2];
+    const isSkin=r>0.9&&g>0.6&&g<0.85&&b<0.7;
+    const isHair=r<0.12&&g<0.1&&b<0.2;
+    const x=posA[i],y=posA[i+1],z=posA[i+2];
+    const h=Math.abs(Math.sin(x*37.7+y*61.3+z*23.9)*43758.5453)%1; // deterministic
+    if(!isSkin&&!isHair&&h<wear*0.5){ // torn outer panel -> underlayer
+     colA[i]=under[0];colA[i+1]=under[1];colA[i+2]=under[2];}
+    else{const dirt=isSkin||isHair?wear*0.10:wear*(0.18+0.35*h);
+     colA[i]=r*(1-dirt)+0.16*dirt;colA[i+1]=g*(1-dirt)+0.13*dirt;
+     colA[i+2]=b*(1-dirt)+0.10*dirt;}}
+   o.geometry.attributes.color.needsUpdate=true;});},
  cloneEve(stats){
   const g=this.eveTemplate.clone(true);
-  const mesh=g.children[0];mesh.material=this.makeEveMaterial(); // own uniforms
+  const mesh=g.children[0];mesh.geometry=mesh.geometry.clone();mesh.material=this.makeEveMaterial(); // own uniforms
   const arc=g.children[2]||null;
   if(arc)arc.material=arc.material.clone();
   g.userData={armR:new THREE.Group(),armL:new THREE.Group(),
