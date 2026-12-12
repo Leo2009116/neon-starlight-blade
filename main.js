@@ -26,8 +26,6 @@
   $("god-"+k).addEventListener("change",e=>{SaveSys.data.god[k]=e.target.checked;SaveSys.save();});
  bind("btn-god-coins",()=>{SaveSys.data.coins+=10000;SaveSys.save();UI.refreshWallet();});
  bind("btn-god-gems",()=>{SaveSys.data.gems+=1600;SaveSys.save();UI.refreshWallet();});
- document.querySelectorAll("[data-upgrade]").forEach(b=>
-  b.addEventListener("click",()=>UI.applyUpgrade(b.dataset.upgrade)));
  press("btn-atk",()=>Game.attack());press("btn-dodge",()=>Game.dodge());
  press("btn-parry",()=>Game.parry());press("btn-ult",()=>Game.ultAttack());
  press("btn-camera",()=>Game.toggleCamera(true));
@@ -97,5 +95,5 @@
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
    if(hadController&&!reloaded){reloaded=true;location.reload();}});
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion8").catch(()=>{});}
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion9").catch(()=>{});}
 })();

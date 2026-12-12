@@ -33,10 +33,32 @@ const UI={
   this.el("rank-letter").textContent=Game.combo>=30?"S":Game.combo>=18?"A":Game.combo>=10?"B":Game.combo>=5?"C":"D";
   this.el("char-name").textContent="✦ "+Game.stats.base.name[d.lang]+" C"+Game.stats.c;
   this.el("btn-ult").classList.toggle("ready",Game.ult>=100||d.god.infult);},
- showUpgrade(){this.showPanel("upgrade-screen");},
- applyUpgrade(kind){if(kind==="heal"){Game.hp=Math.min(Game.maxHp,Game.hp+Game.maxHp*0.4);Game.repairFx();}
-  if(kind==="atk")Game.atkMul*=1.2;if(kind==="ult")Game.ultMul*=1.5;
+ // 3Dgl-style 三選一: 3 random distinct cards from pool, pause until pick.
+ pickUpgrades(rng){const pool=[...UPGRADES],out=[];rng=rng||Math.random;
+  while(out.length<3&&pool.length)out.push(pool.splice(Math.floor(rng()*pool.length),1)[0]);
+  return out;},
+ showUpgrade(){const grid=this.el("upgrade-grid");grid.innerHTML="";
+  this.el("upgrade-sub").textContent=t("wave_clear")+" · "+t("wave")+" "+Game.wave+" · "+t("choose3");
+  for(const u of this.pickUpgrades()){
+   const card=document.createElement("button");card.className="upgrade-card";
+   card.style.setProperty("--uc",u.color);card.dataset.upgrade=u.id;
+   const n=Game.upgradeStacks[u.id]||0;
+   card.innerHTML="<div class='upgrade-icon'>"+u.icon+"</div><div class='upgrade-name'>"+
+    t(u.key)+"</div>"+(n?"<div class='upgrade-stack'>"+t("stack")+" ×"+n+"</div>":"");
+   card.onclick=()=>this.applyUpgrade(u.id);grid.appendChild(card);}
+  this.showPanel("upgrade-screen");},
+ applyUpgrade(kind){if(Game.state!=="upgrade")return; // guard double-tap
+  Game.upgradeStacks[kind]=(Game.upgradeStacks[kind]||0)+1;
+  if(kind==="heal"){Game.hp=Math.min(Game.maxHp,Game.hp+Game.maxHp*0.4);Game.repairFx();}
+  if(kind==="atk")Game.atkMul*=1.2;
+  if(kind==="hp"){Game.maxHp+=25;Game.hp=Math.min(Game.maxHp,Game.hp+25);Game.repairFx();}
+  if(kind==="speed")Game.speedMul*=1.12;
   if(kind==="dodge")Game.dodgeMul*=0.75;
+  if(kind==="parry")Game.parryMul*=1.35;
+  if(kind==="crit")Game.critRate=Math.min(0.85,Game.critRate+0.10);
+  if(kind==="ult")Game.ultMul*=1.5;
+  if(kind==="ultdmg")Game.ultDmgMul*=1.35;
+  AudioSys.beep(1040,0.16,"triangle");
   Game.updateWear();Game.spawnWave();Game.state="play";this.showGame();this.updateHud();},
  showGameOver(){this.el("hud").style.display="none";this.el("touch-ui").style.display="none";
   this.el("go-stats").textContent=t("wave")+" "+Game.wave+" · "+t("score")+" "+Game.score+

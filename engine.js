@@ -5,6 +5,7 @@ const Game={
  state:"menu",scene:null,camera:null,renderer:null,hero:null,ghost:null,stats:null,
  enemies:[],particles:[],keys:{},joy:{x:0,y:0},pos:null,face:0,vel:null,
  hp:100,maxHp:100,ult:0,wave:1,score:0,combo:0,comboT:0,atkMul:1,ultMul:1,dodgeMul:1,
+ speedMul:1,parryMul:1,critRate:0.18,ultDmgMul:1,upgradeStacks:{},
  dashT:0,dashCd:0,parryT:0,parryCd:0,swingT:0,comboStep:0,slowmo:0,slowDeadline:0,
  hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,moveAmt:0,ultT:0,parryFlash:0,animT:0,trailT:0,
  wear:0,dmgTier:0,sparkT:0,camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
@@ -86,7 +87,7 @@ const Game={
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
  async tryLoadEveOBJ(){try{const parts=await Promise.all([0,1,2,3].map(i=>
-    fetch("eve-0"+i+".obj?v=20261212-fusion8").then(r=>{if(!r.ok)throw 0;return r.text();})));
+    fetch("eve-0"+i+".obj?v=20261212-fusion9").then(r=>{if(!r.ok)throw 0;return r.text();})));
    const txt=parts.join("");if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
@@ -97,6 +98,7 @@ const Game={
   this.mp=!!mp;this.rebuildHero();
   this.maxHp=this.stats.hp;this.hp=this.maxHp;this.ult=SaveSys.data.god.infult?100:0;
   this.wave=1;this.score=0;this.combo=0;this.atkMul=1;this.ultMul=1;this.dodgeMul=1;
+  this.speedMul=1;this.parryMul=1;this.critRate=0.18;this.ultDmgMul=1;this.upgradeStacks={};
   this.pos.set(0,0,4);this.face=Math.PI;this.dashT=this.dashCd=this.parryT=this.parryCd=0;
   this.slowmo=0;this.wear=0;this.dmgTier=0;this.sparkT=0;HeroFactory.applyWear(this.hero,0);this.clearField();this.spawnWave();
   this.state="play";UI.showGame();UI.updateHud();},
@@ -156,7 +158,7 @@ const Game={
    const ang=Math.atan2(e.mesh.position.x-this.pos.x,e.mesh.position.z-this.pos.z);
    let diff=Math.abs(((ang-this.face+Math.PI*3)%(Math.PI*2))-Math.PI);
    if(diff>arc)continue;hit=true;
-   const crit=Math.random()<0.18;
+   const crit=Math.random()<this.critRate;
    const dmg=SaveSys.data.god.onehit?99999:Math.round(this.stats.atk*this.atkMul*(crit?1.8:1)*(0.9+Math.random()*0.25));
    this.damageEnemy(e,dmg,crit);}
   if(hit){this.combo++;this.comboT=2.2;this.ult=Math.min(100,this.ult+4*this.stats.ultRate*this.ultMul);
@@ -174,7 +176,7 @@ const Game={
  dodge(){if(this.state!=="play"||this.dashCd>0)return;
   this.dashT=0.34;this.dashCd=1.05*this.stats.dodgeCd*this.dodgeMul;AudioSys.beep(900,0.1,"sine");},
  parry(){if(this.state!=="play"||this.parryCd>0)return;
-  this.parryT=0.28;this.parryCd=1.4;this.parryFlash=0.28;AudioSys.beep(1200,0.09,"triangle");},
+  this.parryT=0.28*this.parryMul;this.parryCd=1.4;this.parryFlash=0.28;AudioSys.beep(1200,0.09,"triangle");},
  ultAttack(){if(this.state!=="play")return;
   if(!SaveSys.data.god.infult&&this.ult<100)return;
   if(!SaveSys.data.god.infult)this.ult=0;
@@ -182,7 +184,7 @@ const Game={
   UI.callout(t("ult")+" ✦");AudioSys.beep(140,0.5,"sawtooth");
   this.burst(this.pos.clone().setY(1.4),this.stats.base.color,40);
   for(const e of[...this.enemies])if(e.mesh.position.distanceTo(this.pos)<8)
-   this.damageEnemy(e,Math.round(this.stats.atk*6*this.stats.ultDmg*this.atkMul),true);
+   this.damageEnemy(e,Math.round(this.stats.atk*6*this.stats.ultDmg*this.atkMul*this.ultDmgMul),true);
   UI.updateHud();},
  onEnemyStrike(e){
   const d=e.mesh.position.distanceTo(this.pos);if(d>2.3)return;
@@ -281,7 +283,7 @@ const Game={
   if(this.state!=="play"){this.renderer.render(this.scene,this.camera);return;}
   // movement (mx/mz/ml computed above for animation)
   if(ml>0.12)this.face=Math.atan2(mx,mz);
-  const sp=this.stats.speed*(this.dashT>0?3.1:1);
+  const sp=this.stats.speed*this.speedMul*(this.dashT>0?3.1:1);
   const dashing=this.dashT>0;
   const vx=dashing?Math.sin(this.face)*sp:mx*sp,vz=dashing?Math.cos(this.face)*sp:mz*sp;
   this.pos.x=Math.max(-16,Math.min(16,this.pos.x+vx*dt));

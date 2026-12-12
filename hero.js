@@ -27,6 +27,16 @@ const HeroFactory={
    const eye=new THREE.Mesh(new THREE.SphereGeometry(0.045,10,8),glow);
    eye.position.set(0.12*s,2.38,0.29);g.add(eye);
   }
+  // makeup 化妝: blush, rose lips, eyeliner dots (procedural fallback)
+  const blushMat=new THREE.MeshBasicMaterial({color:0xff7aa8,transparent:true,opacity:0.75});
+  for(const s of[-1,1]){const bl=new THREE.Mesh(new THREE.SphereGeometry(0.075,12,10),blushMat);
+   bl.scale.set(1,0.65,0.35);bl.position.set(0.17*s,2.27,0.26);g.add(bl);
+   const liner=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.012,6,16),
+    new THREE.MeshBasicMaterial({color:0x1a0f2e}));
+   liner.position.set(0.12*s,2.40,0.295);g.add(liner);}
+  const lips=new THREE.Mesh(new THREE.SphereGeometry(0.05,12,10),
+   new THREE.MeshBasicMaterial({color:0xd93862}));
+  lips.scale.set(1.5,0.55,0.5);lips.position.set(0,2.20,0.30);g.add(lips);
   const armL=new THREE.Group();armL.position.set(-0.34,1.92,0);
   const armLm=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.06,0.7,10),skin);armLm.position.y=-0.32;armL.add(armLm);g.add(armL);
   const armR=new THREE.Group();armR.position.set(0.34,1.92,0);
@@ -122,14 +132,33 @@ const HeroFactory={
   const pos=new Float32Array(sp.length);
   for(let i=0;i<sp.length;i+=3){
    pos[i]=(sp[i]-cx)*s;pos[i+1]=(sp[i+1]-mny)*s;pos[i+2]=(sp[i+2]-cz)*s;}
-  // Fusion8: baked near-white suit/skin blew out under scene lights.
-  // Remap to mid-tone silver-blue suit + warm visible skin before first render.
+  // Fusion9 makeup + outfit coloring (position-aware, tasteful):
+  // blush cheeks, rose lips, pink eyeshadow + dark eyeliner band;
+  // outfit = pearl-silver -> violet gradient, pink/cyan accents, gold trim.
+  const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
   for(let i=0;i<cols.length;i+=3){
    const r=cols[i],g=cols[i+1],b=cols[i+2];
-   if(r>0.9&&g>0.6&&g<0.85&&b<0.7){cols[i]=0.82;cols[i+1]=0.52;cols[i+2]=0.38;}        // skin
-   else if(r>0.93&&g>0.93&&b>0.93){cols[i]=0.62;cols[i+1]=0.68;cols[i+2]=0.82;}          // white suit
-   else if(r>0.8&&g>0.82&&b>0.9){cols[i]=0.55;cols[i+1]=0.62;cols[i+2]=0.78;}            // silver suit
-   else if(r>0.9&&g>0.78&&b>0.78){cols[i]=0.72;cols[i+1]=0.55;cols[i+2]=0.58;}}          // pale trim
+   const x=pos[i],y=pos[i+1],z=pos[i+2],ax=Math.abs(x);
+   const isSkin=r>0.9&&g>0.6&&g<0.85&&b<0.7;
+   const isWhite=r>0.93&&g>0.93&&b>0.93, isSilver=r>0.8&&g>0.82&&b>0.9&&!isWhite;
+   const isDark=Math.max(r,g,b)<0.34, isHair=Math.max(r,g,b)<0.09;
+   let c=null;
+   if(isSkin){c=[0.85,0.56,0.42];
+    if(z>0.05&&y>2.24&&y<2.58){ // face front only
+     if(ax>0.09&&ax<0.24&&y>2.30&&y<2.43)c=mix(c,[0.98,0.45,0.62],0.55);       // blush 胭脂
+     if(ax<0.06&&y>2.27&&y<2.34&&z>0.12)c=[0.82,0.22,0.38];                     // rose lips 唇色
+     if(ax>0.04&&ax<0.17&&y>2.475&&y<2.53)c=mix(c,[0.85,0.40,0.75],0.6);        // pink eyeshadow 眼影
+     if(ax>0.04&&ax<0.17&&y>2.435&&y<2.475&&z>0.10)c=[0.10,0.06,0.18];}}        // eyeliner 眼線
+   else if(isWhite||isSilver){const k=Math.max(0,Math.min(1,(2.2-y)/2.2));
+    c=mix([0.88,0.86,0.98],[0.42,0.34,0.86],k*0.85);                            // pearl -> violet
+    if(y>1.24&&y<1.40)c=[0.98,0.76,0.28];                                        // gold waist trim
+    else if(y>2.02&&y<2.20)c=mix(c,[0.98,0.76,0.28],0.55);                       // gold collar
+    else if(ax>0.30&&y>0.75&&y<1.05)c=[1.0,0.37,0.78];                           // pink cuffs
+    else if(y<0.35)c=mix(c,[0.10,0.75,0.95],0.45);}                              // cyan boots glow
+   else if(isHair)c=mix([0.10,0.07,0.24],[0.45,0.16,0.55],Math.max(0,Math.min(1,(x+0.3)/0.6))*0.5);
+   else if(isDark)c=(y>1.24&&y<1.40)?[0.98,0.76,0.28]:[0.17,0.11,0.38];          // deep violet panels
+   else if(r>0.9&&g>0.78&&b>0.78)c=[0.95,0.55,0.72];                             // pink trim
+   if(c){cols[i]=c[0];cols[i+1]=c[1];cols[i+2]=c[2];}}
   const geo=new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));
@@ -238,7 +267,7 @@ const HeroFactory={
    for(let i=0;i<base.length;i+=3){
     const r=base[i],g=base[i+1],b=base[i+2];
     const isSkin=r>0.72&&r<0.9&&g>0.42&&g<0.62&&b<0.5;
-    const isHair=r<0.12&&g<0.1&&b<0.2;
+    const isHair=r<0.5&&g<0.2&&b>0.15&&b<0.6&&y>2.1;
     const x=posA[i],y=posA[i+1],z=posA[i+2];
     // smooth low-frequency wear only (hash speckle caused glitter noise)
     const patch=0.5+0.5*Math.sin(x*3.1+y*2.3)*Math.sin(y*2.7-z*3.7);
