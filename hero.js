@@ -18,10 +18,12 @@ const HeroFactory={
    tail.position.set(0.34*s,1.95,-0.08);tail.rotation.z=0.28*s;g.add(tail);
    const ribbon=new THREE.Mesh(new THREE.OctahedronGeometry(0.11),glow);
    ribbon.position.set(0.36*s,2.55,0);g.add(ribbon);
+   const legG=new THREE.Group();legG.position.set(0.16*s,0.9,0);
    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.07,0.85,10),skin);
-   leg.position.set(0.16*s,0.45,0);g.add(leg);
+   leg.position.y=-0.45;legG.add(leg);
    const boot=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.13,0.3,10),dress);
-   boot.position.set(0.16*s,0.16,0);g.add(boot);
+   boot.position.y=-0.74;legG.add(boot);g.add(legG);
+   if(s<0)g.userData.legL=legG;else g.userData.legR=legG;
    const eye=new THREE.Mesh(new THREE.SphereGeometry(0.045,10,8),glow);
    eye.position.set(0.12*s,2.38,0.29);g.add(eye);
   }
@@ -39,11 +41,59 @@ const HeroFactory={
   armR.add(blade);armR.rotation.z=-0.5;g.add(armR);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.035,8,40),glow);
   ring.rotation.x=Math.PI/2;ring.position.y=0.06;g.add(ring);
-  g.userData={armR,armL,blade,ring,skirt};
+  g.userData={armR,armL,blade,ring,skirt,legL:g.userData.legL,legR:g.userData.legR,arc:this.makeSlashArc(b.color)};
+  g.add(g.userData.arc);
   g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
   return g;},
  // OBJ parser: v (optional vertex colors r g b) + f. Normalizes to height 2.7,
  // feet at y=0, centered on x/z. Vertex colors used when present.
+
+ // Clean recolor: classify baked MTL colors into a small palette. Per-face
+ // colors (below) stop interpolation glitter between material regions.
+ paletteColor(r,g,b,y){
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(mx<0.09)return[0.13,0.09,0.18];                    // dark hair
+  if(r>0.42&&r>g*1.18&&g>b*1.12)return[0.96,0.76,0.62]; // skin
+  if(b>r*1.25&&b>0.45)return[0.25,0.85,1.0];            // neon cyan accent
+  if(mx<0.34)return[0.16,0.19,0.30];                    // dark suit panels
+  if(mx-mn<0.10&&mx>0.55)return[0.90,0.93,0.98];        // white/silver suit
+  if(y<0.55)return[0.20,0.16,0.34];                     // boots
+  return[0.78,0.82,0.92];},                             // silver suit
+ // Procedural animation shader (no skeleton): breathing, run limb swing by
+ // height/side regions, attack twist, dash lean, parry/ult lift.
+ makeEveMaterial(){
+  const uniforms={uTime:{value:0},uMove:{value:0},uSwing:{value:0},
+   uDash:{value:0},uParry:{value:0},uUlt:{value:0}};
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:false,
+   roughness:0.62,metalness:0.08,emissive:0x140a20,emissiveIntensity:0.35});
+  mat.onBeforeCompile=sh=>{
+   Object.assign(sh.uniforms,uniforms);
+   sh.vertexShader="uniform float uTime,uMove,uSwing,uDash,uParry,uUlt;\n"+
+    sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+     float side=sign(position.x);
+     float legW=(1.0-smoothstep(0.15,1.45,position.y))*step(0.07,abs(position.x));
+     float armW=smoothstep(0.30,0.52,abs(position.x))*(1.0-smoothstep(1.95,2.35,position.y))*smoothstep(0.85,1.25,position.y);
+     float runPh=uTime*11.0;
+     transformed.z+=sin(runPh+side*3.14159)*0.30*legW*uMove;
+     transformed.y+=max(0.0,cos(runPh+side*3.14159))*0.10*legW*uMove;
+     transformed.z+=sin(runPh-side*3.14159)*0.20*armW*uMove;
+     transformed.x+=sin(uTime*1.7+position.y*2.2)*0.012*smoothstep(1.2,2.4,position.y);
+     transformed.y+=sin(uTime*2.1)*0.018*smoothstep(1.1,2.0,position.y)*(1.0-uMove);
+     float twist=uSwing*smoothstep(0.9,2.1,position.y);
+     float ca=cos(twist),sa=sin(twist);
+     transformed.xz=mat2(ca,-sa,sa,ca)*transformed.xz;
+     transformed.z+=uDash*0.22*smoothstep(0.4,2.4,position.y);
+     transformed.y+=uParry*0.05+uUlt*0.16*smoothstep(1.0,2.4,position.y);
+     transformed.xz*=1.0+uUlt*0.05*sin(uTime*22.0);`);
+  };
+  mat.userData.uniforms=uniforms;
+  return mat;},
+ makeSlashArc(color){
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(1.55,0.07,8,36,Math.PI*1.15),
+   new THREE.MeshBasicMaterial({color:color||0xff5ee0,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false}));
+  arc.position.set(0,1.45,0.25);arc.rotation.set(0.4,0,-0.7);arc.visible=false;
+  return arc;},
  parseOBJ(text,color){
   const verts=[],cols=[],idx=[];let hasCol=false;
   for(const line of text.split(/\r?\n/)){
@@ -58,27 +108,45 @@ const HeroFactory={
     for(let i=1;i+1<f.length;i++)idx.push(f[0],f[i],f[i+1]);}
   }
   if(!verts.length||!idx.length)throw new Error("empty obj");
+  // Smooth normals from indexed mesh, then expand to per-face palette colors.
+  const src=new THREE.BufferGeometry();
+  src.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
+  src.setIndex(idx);src.computeVertexNormals();src.computeBoundingBox();
+  const bb=src.boundingBox,size=new THREE.Vector3();bb.getSize(size);
+  const s=2.7/(size.y||1),cx=(bb.min.x+bb.max.x)/2,cz=(bb.min.z+bb.max.z)/2;
+  const pos=[],nor=[],col=[],sp=src.attributes.position.array,sn=src.attributes.normal.array;
+  for(let f=0;f<idx.length;f+=3){
+   const ids=[idx[f],idx[f+1],idx[f+2]];
+   const cy=ids.reduce((a,id)=>a+(sp[id*3+1]-bb.min.y)*s,0)/3;
+   let fc=[0.9,0.93,0.98];
+   if(hasCol){const votes={};
+    for(const id of ids){const c=this.paletteColor(cols[id*3],cols[id*3+1],cols[id*3+2],cy);
+     const k=c.join(",");votes[k]=(votes[k]||0)+1;}
+    fc=Object.keys(votes).sort((a,b)=>votes[b]-votes[a])[0].split(",").map(Number);}
+   for(const id of ids){
+    pos.push((sp[id*3]-cx)*s,(sp[id*3+1]-bb.min.y)*s,(sp[id*3+2]-cz)*s);
+    nor.push(sn[id*3],sn[id*3+1],sn[id*3+2]);col.push(fc[0],fc[1],fc[2]);}}
   const geo=new THREE.BufferGeometry();
-  geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
-  if(hasCol)geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));
-  geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingBox();
-  const bb=geo.boundingBox,size=new THREE.Vector3();bb.getSize(size);
-  const s=2.7/(size.y||1);
-  geo.translate(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);
-  geo.scale(s,s,s);
-  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
-   color:hasCol?0xffffff:(color||0xffc4dd),vertexColors:hasCol,
-   roughness:0.55,metalness:0.18,emissive:0x1a0a18}));
-  mesh.castShadow=true;
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  const mesh=new THREE.Mesh(geo,this.makeEveMaterial());
+  mesh.castShadow=true;mesh.frustumCulled=false;
   const g=new THREE.Group();g.add(mesh);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.035,8,40),
    new THREE.MeshBasicMaterial({color:color||0xff5ee0}));
   ring.rotation.x=Math.PI/2;ring.position.y=0.06;g.add(ring);
-  g.userData={armR:new THREE.Group(),armL:new THREE.Group(),ring,skirt:null,isOBJ:true};
+  const arc=this.makeSlashArc(color);g.add(arc);
+  g.userData={armR:new THREE.Group(),armL:new THREE.Group(),ring,skirt:null,
+   isOBJ:true,arc,anim:{mesh,uniforms:mesh.material.userData.uniforms}};
   return g;},
  cloneEve(stats){
   const g=this.eveTemplate.clone(true);
+  const mesh=g.children[0];mesh.material=this.makeEveMaterial(); // own uniforms
+  const arc=g.children[2]||null;
+  if(arc)arc.material=arc.material.clone();
   g.userData={armR:new THREE.Group(),armL:new THREE.Group(),
-   ring:g.children[1]||null,skirt:null,isOBJ:true};
+   ring:g.children[1]||null,skirt:null,isOBJ:true,arc,
+   anim:{mesh,uniforms:mesh.material.userData.uniforms}};
   return g;}
 };

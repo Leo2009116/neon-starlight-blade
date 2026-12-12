@@ -6,14 +6,14 @@ const Game={
  enemies:[],particles:[],keys:{},joy:{x:0,y:0},pos:null,face:0,vel:null,
  hp:100,maxHp:100,ult:0,wave:1,score:0,combo:0,comboT:0,atkMul:1,ultMul:1,dodgeMul:1,
  dashT:0,dashCd:0,parryT:0,parryCd:0,swingT:0,comboStep:0,slowmo:0,slowDeadline:0,
- hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,
+ hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,moveAmt:0,ultT:0,parryFlash:0,animT:0,trailT:0,
  init(){
   this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090616);
   this.scene.fog=new THREE.Fog(0x090616,18,46);
   this.camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,120);
   this.renderer=new THREE.WebGLRenderer({antialias:true});
   this.renderer.setSize(innerWidth,innerHeight);
-  this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
   this.renderer.shadowMap.enabled=true;
   document.getElementById("game-canvas").appendChild(this.renderer.domElement);
   this.scene.add(new THREE.AmbientLight(0x8899ff,0.75));
@@ -21,6 +21,8 @@ const Game={
   key.castShadow=true;this.scene.add(key);
   const pink=new THREE.PointLight(0xff2e93,1.4,30);pink.position.set(-8,5,-6);this.scene.add(pink);
   const cyan=new THREE.PointLight(0x00e5ff,1.4,30);cyan.position.set(8,5,6);this.scene.add(cyan);
+  const rim=new THREE.DirectionalLight(0xff5ee0,0.9);rim.position.set(-4,6,-9);this.scene.add(rim);
+  this.scene.add(new THREE.HemisphereLight(0xbfe9ff,0x241040,0.55));
   const ground=new THREE.Mesh(new THREE.CircleGeometry(17,48),
    new THREE.MeshStandardMaterial({color:0x14102e,roughness:0.85,metalness:0.3}));
   ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.scene.add(ground);
@@ -48,7 +50,7 @@ const Game={
  rebuildHero(){if(this.hero)this.scene.remove(this.hero);
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
- async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion2");if(!r.ok)return;
+ async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion3");if(!r.ok)return;
    const txt=await r.text();if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
@@ -85,7 +87,7 @@ const Game={
    m.position.copy(pos);this.scene.add(m);
    this.particles.push({mesh:m,life:0.55,vx:(Math.random()-0.5)*7,vy:Math.random()*5,vz:(Math.random()-0.5)*7});}},
  attack(){if(this.state!=="play"||this.swingT>0.08)return;
-  this.swingT=0.32;this.comboStep=(this.comboStep+1)%3;AudioSys.beep(620+this.comboStep*140,0.08,"sawtooth");
+  this.swingT=0.32;this.lungeT=0.32;this.comboStep=(this.comboStep+1)%3;AudioSys.beep(620+this.comboStep*140,0.08,"sawtooth");
   const range=3.1,arc=1.5;let hit=false;
   for(const e of[...this.enemies]){
    const d=e.mesh.position.distanceTo(this.pos);if(d>range)continue;
@@ -110,10 +112,11 @@ const Game={
  dodge(){if(this.state!=="play"||this.dashCd>0)return;
   this.dashT=0.34;this.dashCd=1.05*this.stats.dodgeCd*this.dodgeMul;AudioSys.beep(900,0.1,"sine");},
  parry(){if(this.state!=="play"||this.parryCd>0)return;
-  this.parryT=0.28;this.parryCd=1.4;AudioSys.beep(1200,0.09,"triangle");},
+  this.parryT=0.28;this.parryCd=1.4;this.parryFlash=0.28;AudioSys.beep(1200,0.09,"triangle");},
  ultAttack(){if(this.state!=="play")return;
   if(!SaveSys.data.god.infult&&this.ult<100)return;
   if(!SaveSys.data.god.infult)this.ult=0;
+  this.ultT=0.85;
   UI.callout(t("ult")+" ✦");AudioSys.beep(140,0.5,"sawtooth");
   this.burst(this.pos.clone().setY(1.4),this.stats.base.color,40);
   for(const e of[...this.enemies])if(e.mesh.position.distanceTo(this.pos)<8)
@@ -122,7 +125,7 @@ const Game={
  onEnemyStrike(e){
   const d=e.mesh.position.distanceTo(this.pos);if(d>2.3)return;
   if(this.parryT>0){ // perfect parry
-   this.parryT=0;this.parryCd=0;this.dashCd=0;SaveSys.data.parries++;
+   this.parryT=0;this.parryCd=0;this.parryFlash=0.45;this.dashCd=0;SaveSys.data.parries++;
    this.ult=Math.min(100,this.ult+18*this.stats.ultRate);
    this.startSlowmo();UI.callout(t("perfect_parry"));AudioSys.beep(1560,0.22,"square");
    this.burst(this.pos.clone().setY(1.4),0x7ef9ff,30);
@@ -152,22 +155,52 @@ const Game={
   if(this.slowmo>0){this.slowmo-=rawDt;if(performance.now()>this.slowDeadline)this.slowmo=0;}
   const dt=rawDt*(this.slowmo>0?0.32:1);
   const tNow=ts/1000;
-  if(this.hero){this.hero.position.copy(this.pos);
-   this.hero.rotation.y=this.face;
-   const u=this.hero.userData;
-   if(u.armR){const sw=this.swingT>0?Math.sin((0.32-this.swingT)/0.32*Math.PI):0;
-    u.armR.rotation.x=-sw*2.4+(this.parryT>0?-1.1:0);u.armR.rotation.z=-0.5+sw*0.9;}
-   if(u.ring)u.ring.rotation.z=tNow*2;
-   this.hero.position.y=this.dashT>0?0.18:Math.abs(Math.sin(tNow*3))*0.05;}
-  if(this.ghost&&this.remoteState){const r=this.remoteState;
-   this.ghost.position.lerp(new THREE.Vector3(r.x,0,r.z),0.25);this.ghost.rotation.y=r.face||0;}
-  this.camera.position.set(this.pos.x,10.5,this.pos.z+11.5);
-  this.camera.lookAt(this.pos.x,1.2,this.pos.z-1.5);
-  if(this.state!=="play"){this.renderer.render(this.scene,this.camera);return;}
-  // movement
+  // input magnitude (also drives run animation)
   let mx=(this.keys.KeyD?1:0)-(this.keys.KeyA?1:0)+this.joy.x;
   let mz=(this.keys.KeyS?1:0)-(this.keys.KeyW?1:0)+this.joy.y;
   const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml;}
+  const wantMove=this.state==="play"?Math.min(1,ml):0;
+  this.moveAmt+=(wantMove-this.moveAmt)*Math.min(1,rawDt*10);
+  this.animT+=rawDt*(0.6+this.moveAmt*1.5);
+  for(const k of["ultT","parryFlash"])this[k]=Math.max(0,(this[k]||0)-rawDt);
+  if(this.hero){const u=this.hero.userData;
+   const sw=this.swingT>0?Math.sin((0.32-this.swingT)/0.32*Math.PI):0;
+   const ultP=this.ultT>0?1-this.ultT/0.85:0;
+   const lunge=sw*0.55;
+   this.hero.position.set(this.pos.x+Math.sin(this.face)*lunge,0,
+    this.pos.z+Math.cos(this.face)*lunge);
+   this.hero.position.y=(this.dashT>0?0.22:Math.abs(Math.sin(this.animT*11))*0.14*this.moveAmt
+    +Math.sin(tNow*2.1)*0.03*(1-this.moveAmt))+Math.sin(ultP*Math.PI)*0.85;
+   this.hero.rotation.y=this.face+(this.ultT>0?ultP*Math.PI*2:0);
+   this.hero.rotation.x=(this.dashT>0?0.38:0.10*this.moveAmt)+sw*0.18-(this.parryFlash>0?0.12:0);
+   this.hero.rotation.z=Math.sin(this.animT*11)*0.05*this.moveAmt;
+   if(u.armR){u.armR.rotation.x=-sw*2.6+(this.parryT>0?-1.2:Math.sin(this.animT*11)*0.75*this.moveAmt);
+    u.armR.rotation.z=-0.5+sw*1.0;}
+   if(u.armL)u.armL.rotation.x=-Math.sin(this.animT*11)*0.75*this.moveAmt-(this.parryT>0?0.7:0);
+   if(u.legL)u.legL.rotation.x=Math.sin(this.animT*11)*0.85*this.moveAmt;
+   if(u.legR)u.legR.rotation.x=-Math.sin(this.animT*11)*0.85*this.moveAmt;
+   if(u.skirt)u.skirt.rotation.y=Math.sin(tNow*3)*0.12+this.moveAmt*Math.sin(this.animT*11)*0.15;
+   if(u.ring){u.ring.rotation.z=tNow*2;const rp=1+Math.sin(tNow*4)*0.06+(this.parryFlash>0?0.5:0);
+    u.ring.scale.set(rp,rp,1);}
+   if(u.arc){u.arc.visible=sw>0.03;u.arc.material.opacity=sw*0.9;
+    u.arc.rotation.z=-0.7-sw*2.2*(this.comboStep%2?1:-1);
+    const as=0.8+sw*0.55;u.arc.scale.set(as,as,as);}
+   if(u.anim&&u.anim.uniforms){const un=u.anim.uniforms;
+    un.uTime.value=this.animT;un.uMove.value=this.moveAmt;
+    un.uSwing.value=sw*(this.comboStep%2?-1.15:1.15);
+    un.uDash.value=this.dashT>0?1:0;
+    un.uParry.value=this.parryFlash>0?1:0;
+    un.uUlt.value=this.ultT>0?Math.sin(ultP*Math.PI):0;}
+   if(this.dashT>0&&this.state==="play"){this.trailT-=rawDt;
+    if(this.trailT<=0){this.trailT=0.035;
+     this.burst(this.pos.clone().setY(0.9),0x00e5ff,3);}}}
+  if(this.ghost&&this.remoteState){const r=this.remoteState;
+   this.ghost.position.lerp(new THREE.Vector3(r.x,0,r.z),0.25);this.ghost.rotation.y=r.face||0;}
+  const portrait=innerWidth<innerHeight;
+  this.camera.position.set(this.pos.x,portrait?13.5:10.5,this.pos.z+(portrait?13:11.5));
+  this.camera.lookAt(this.pos.x,1.1,this.pos.z-(portrait?2.2:1.5));
+  if(this.state!=="play"){this.renderer.render(this.scene,this.camera);return;}
+  // movement (mx/mz/ml computed above for animation)
   if(ml>0.12)this.face=Math.atan2(mx,mz);
   const sp=this.stats.speed*(this.dashT>0?3.1:1);
   const dashing=this.dashT>0;

@@ -77,5 +77,5 @@
   catch(e){UI.lobbyStatus("✕ "+e.message);}});
  bind("btn-start-match",()=>{Net.send({kind:"start"});Game.start(true);});
  if("serviceWorker" in navigator&&location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion1").catch(()=>{});
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion3").catch(()=>{});
 })();
