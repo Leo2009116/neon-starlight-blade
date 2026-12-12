@@ -1,4 +1,4 @@
-const CACHE="neon-starlight-20261212-fusion5";
+const CACHE="neon-starlight-20261212-fusion7";
 const FILES=["./","index.html","data.js","save.js","systems.js","gacha.js","hero.js","net.js","diy.js","engine.js","ui.js","main.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

@@ -34,7 +34,7 @@ const UI={
   this.el("char-name").textContent="✦ "+Game.stats.base.name[d.lang]+" C"+Game.stats.c;
   this.el("btn-ult").classList.toggle("ready",Game.ult>=100||d.god.infult);},
  showUpgrade(){this.showPanel("upgrade-screen");},
- applyUpgrade(kind){if(kind==="heal")Game.hp=Math.min(Game.maxHp,Game.hp+Game.maxHp*0.4);
+ applyUpgrade(kind){if(kind==="heal"){Game.hp=Math.min(Game.maxHp,Game.hp+Game.maxHp*0.4);Game.repairFx();}
   if(kind==="atk")Game.atkMul*=1.2;if(kind==="ult")Game.ultMul*=1.5;
   if(kind==="dodge")Game.dodgeMul*=0.75;
   Game.updateWear();Game.spawnWave();Game.state="play";this.showGame();this.updateHud();},

@@ -97,5 +97,5 @@
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
    if(hadController&&!reloaded){reloaded=true;location.reload();}});
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion5").catch(()=>{});}
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion7").catch(()=>{});}
 })();

@@ -9,6 +9,9 @@ Fusion of **Neon Overdrive Online** + **STARLIGHT BLADE (3Dgl)**.
 - God mode behind promo code, achievements, AFK offline rewards, save with sanitize
 - zh/en language toggle, PUBG-style DIY button layout editor (drag + size + opacity)
 - Multiplayer rooms via the existing Cloudflare room server (`wss://neon-overdrive-online.auyukyeung2025.workers.dev`): lobby, host start sync, ghost player sync (simplified — each device runs its own waves)
+- Battle-damage armor FX by HP tier (glowing energy cracks, hit/low-HP sparks,
+  armor shards on heavy hits, outfit desaturation + scratches/grime/dark
+  underlayer; healing/new run repairs) — armor only, no skin exposure
 - Cyberpunk neon UI/fonts, mobile touch joystick + buttons, desktop WASD/J/K/Shift/L
 
 ## Eve model

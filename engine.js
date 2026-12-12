@@ -7,7 +7,7 @@ const Game={
  hp:100,maxHp:100,ult:0,wave:1,score:0,combo:0,comboT:0,atkMul:1,ultMul:1,dodgeMul:1,
  dashT:0,dashCd:0,parryT:0,parryCd:0,swingT:0,comboStep:0,slowmo:0,slowDeadline:0,
  hurtCd:0,spawnLeft:0,lastTs:0,mp:false,remoteState:null,moveAmt:0,ultT:0,parryFlash:0,animT:0,trailT:0,
- wear:0,camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
+ wear:0,dmgTier:0,sparkT:0,camMode:false,camYaw:0.6,camPitch:0.32,camDist:4.2,camPrevState:null,faceSm:0,
  init(){
   this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090616);
   this.scene.fog=new THREE.Fog(0x090616,18,46);
@@ -81,8 +81,9 @@ const Game={
  rebuildHero(){if(this.hero)this.scene.remove(this.hero);
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
- async tryLoadEveOBJ(){try{const r=await fetch("eve.obj?v=20261212-fusion5");if(!r.ok)return;
-   const txt=await r.text();if(!/^\s*v\s/m.test(txt))return;
+ async tryLoadEveOBJ(){try{const parts=await Promise.all([0,1,2,3].map(i=>
+    fetch("eve-0"+i+".obj?v=20261212-fusion7").then(r=>{if(!r.ok)throw 0;return r.text();})));
+   const txt=parts.join("");if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
    UI.toast("EVE model loaded ✦");}catch(e){}},
@@ -93,7 +94,7 @@ const Game={
   this.maxHp=this.stats.hp;this.hp=this.maxHp;this.ult=SaveSys.data.god.infult?100:0;
   this.wave=1;this.score=0;this.combo=0;this.atkMul=1;this.ultMul=1;this.dodgeMul=1;
   this.pos.set(0,0,4);this.face=Math.PI;this.dashT=this.dashCd=this.parryT=this.parryCd=0;
-  this.slowmo=0;this.wear=0;HeroFactory.applyWear(this.hero,0);this.clearField();this.spawnWave();
+  this.slowmo=0;this.wear=0;this.dmgTier=0;this.sparkT=0;HeroFactory.applyWear(this.hero,0);this.clearField();this.spawnWave();
   this.state="play";UI.showGame();UI.updateHud();},
  clearField(){for(const e of this.enemies)this.scene.remove(e.mesh);this.enemies=[];
   for(const p of this.particles)this.scene.remove(p.mesh);this.particles=[];},
@@ -117,6 +118,32 @@ const Game={
    const m=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.09,0.09),new THREE.MeshBasicMaterial({color}));
    m.position.copy(pos);this.scene.add(m);
    this.particles.push({mesh:m,life:0.55,vx:(Math.random()-0.5)*7,vy:Math.random()*5,vz:(Math.random()-0.5)*7});}},
+ // Fast tiny energy sparks (hit feedback + low-HP armor arcing).
+ sparkBurst(pos,n,color){n=Math.min(n||10,28);
+  for(let i=0;i<n&&this.particles.length<260;i++){
+   const m=new THREE.Mesh(new THREE.TetrahedronGeometry(0.035),
+    new THREE.MeshBasicMaterial({color:color||0xffd34d,transparent:true,
+     blending:THREE.AdditiveBlending,depthWrite:false}));
+   m.position.copy(pos);this.scene.add(m);
+   const a=Math.random()*Math.PI*2,sp=2.5+Math.random()*4.5;
+   this.particles.push({mesh:m,life:0.32+Math.random()*0.25,shrink:true,grav:14,
+    vx:Math.cos(a)*sp,vy:1.5+Math.random()*3.5,vz:Math.sin(a)*sp,
+    rx:(Math.random()-0.5)*22,rz:(Math.random()-0.5)*22});}},
+ // Armor shard fragments flying off on heavy hits / tier drops.
+ shardBurst(pos,n){n=Math.min(n||7,16);
+  const cols=[0xdfe8ff,0x2a3350,0x00e5ff,0xff5ee0,0x8fa3c8];
+  for(let i=0;i<n&&this.particles.length<260;i++){
+   const m=new THREE.Mesh(new THREE.TetrahedronGeometry(0.09+Math.random()*0.08),
+    new THREE.MeshBasicMaterial({color:cols[i%cols.length]}));
+   m.scale.y=0.35; // flat armor plate fragment
+   m.position.copy(pos);this.scene.add(m);
+   const a=Math.random()*Math.PI*2,sp=2+Math.random()*3.6;
+   this.particles.push({mesh:m,life:0.85+Math.random()*0.4,grav:11,bounce:true,
+    vx:Math.cos(a)*sp,vy:2.6+Math.random()*3.2,vz:Math.sin(a)*sp,
+    rx:(Math.random()-0.5)*16,rz:(Math.random()-0.5)*16});}},
+ // Cyan repair sparkle when healing restores the suit.
+ repairFx(){const p=this.pos.clone().setY(1.3);
+  this.sparkBurst(p,18,0x3dffc8);this.sparkBurst(p.clone().setY(0.6),10,0x00e5ff);},
  attack(){if(this.state!=="play"||this.swingT>0.08)return;
   this.swingT=0.32;this.lungeT=0.32;this.comboStep=(this.comboStep+1)%3;AudioSys.beep(620+this.comboStep*140,0.08,"sawtooth");
   const range=3.1,arc=1.5;let hit=false;
@@ -168,16 +195,25 @@ const Game={
    this.startSlowmo();UI.callout(t("perfect_dodge"));AudioSys.beep(1320,0.2,"sine");
    UI.updateHud();return;}
   if(this.dashT>0||this.hurtCd>0||SaveSys.data.god.invincible)return;
+  const prevTier=this.dmgTier,heavy=e.dmg>=this.maxHp*0.08;
   this.hp-=e.dmg;this.hurtCd=0.7;this.updateWear();this.combo=0;AudioSys.beep(110,0.25,"sawtooth");
-  this.burst(this.pos.clone().setY(1.4),0xff3355,16);UI.updateHud();
+  const hitPos=this.pos.clone().setY(1.25+Math.random()*0.5);
+  this.burst(hitPos,0xff3355,16);
+  this.sparkBurst(hitPos,heavy?22:13,0xffd34d);
+  this.sparkBurst(hitPos,7,0x7ef9ff);
+  if(heavy||this.dmgTier>prevTier)this.shardBurst(hitPos,heavy?9:6);
+  if(this.dmgTier>prevTier&&this.dmgTier>=2)
+   UI.callout(t("suit_damage")+" "+"▰".repeat(this.dmgTier)+"▱".repeat(4-this.dmgTier));
+  UI.updateHud();
   if(this.hp<=0)this.gameOver();},
  startSlowmo(){this.slowmo=0.7;this.slowDeadline=performance.now()+900;},
  gameOver(){this.state="over";const d=SaveSys.data;
   d.bestWave=Math.max(d.bestWave,this.wave);d.bestScore=Math.max(d.bestScore,this.score);
   d.coins+=this.score;d.gems+=this.wave*20;SaveSys.save();Systems.checkAchievements();
   UI.showGameOver();},
- updateWear(){const hpLoss=1-Math.max(0,this.hp)/this.maxHp;
+ updateWear(){const hpFrac=Math.max(0,this.hp)/this.maxHp,hpLoss=1-hpFrac;
   this.wear=Math.max(0,Math.min(1,hpLoss*0.78+Math.min(this.wave-1,10)*0.022));
+  this.dmgTier=HeroFactory.damageTier(hpFrac).tier;
   HeroFactory.applyWear(this.hero,this.wear);},
  waveClear(){this.wave++;this.updateWear();SaveSys.data.bestWave=Math.max(SaveSys.data.bestWave,this.wave);
   SaveSys.data.gems+=30;SaveSys.save();Systems.checkAchievements();
@@ -205,7 +241,8 @@ const Game={
     this.pos.z+Math.cos(this.face)*lunge);
    this.hero.position.y=(this.dashT>0?0.16:Math.abs(Math.sin(this.animT*8.2))*0.06*this.moveAmt
     +Math.sin(tNow*1.8)*0.015*(1-this.moveAmt))+Math.sin(ultP*Math.PI)*0.85;
-   this.hero.rotation.y=this.face+(this.ultT>0?ultP*Math.PI*2:0);
+   this.hero.rotation.y=this.face+sw*0.38*(this.comboStep%2?-1:1)+(this.ultT>0?ultP*Math.PI*2:0);
+   const breathe=1+Math.sin(tNow*1.8)*0.008*(1-this.moveAmt);this.hero.scale.set(1,breathe,1);
    this.hero.rotation.x=(this.dashT>0?0.26:0.06*this.moveAmt)+sw*0.12-(this.parryFlash>0?0.08:0);
    this.hero.rotation.z=Math.sin(this.animT*8.2)*0.025*this.moveAmt;
    if(u.armR){u.armR.rotation.x=-sw*2.6+(this.parryT>0?-1.2:Math.sin(this.animT*8.2)*0.5*this.moveAmt);
@@ -216,15 +253,11 @@ const Game={
    if(u.skirt)u.skirt.rotation.y=Math.sin(tNow*3)*0.12+this.moveAmt*Math.sin(this.animT*8.2)*0.08;
    if(u.ring){u.ring.rotation.z=tNow*2;const rp=1+Math.sin(tNow*4)*0.06+(this.parryFlash>0?0.5:0);
     u.ring.scale.set(rp,rp,1);}
+   if(u.damageFX&&u.damageFX.visible)
+    HeroFactory.setCracks(this.hero,u.damageFX.userData.crack,tNow);
    if(u.arc){u.arc.visible=sw>0.03;u.arc.material.opacity=sw*0.9;
     u.arc.rotation.z=-0.7-sw*2.2*(this.comboStep%2?1:-1);
     const as=0.8+sw*0.55;u.arc.scale.set(as,as,as);}
-   if(u.anim&&u.anim.uniforms){const un=u.anim.uniforms;
-    un.uTime.value=this.animT;un.uMove.value=this.moveAmt;
-    un.uSwing.value=sw*(this.comboStep%2?-0.75:0.75);
-    un.uDash.value=this.dashT>0?1:0;
-    un.uParry.value=this.parryFlash>0?1:0;
-    un.uUlt.value=this.ultT>0?Math.sin(ultP*Math.PI):0;}
    if(this.dashT>0&&this.state==="play"){this.trailT-=rawDt;
     if(this.trailT<=0){this.trailT=0.035;
      this.burst(this.pos.clone().setY(0.9),0x00e5ff,3);}}}
@@ -251,6 +284,13 @@ const Game={
   this.pos.z=Math.max(-16,Math.min(16,this.pos.z+vz*dt));
   for(const k of["dashT","dashCd","parryT","parryCd","swingT","hurtCd"])this[k]=Math.max(0,this[k]-dt);
   if(this.comboT>0){this.comboT-=dt;if(this.comboT<=0){this.combo=0;UI.updateHud();}}
+  const tierInfo=HeroFactory.damageTier(Math.max(0,this.hp)/this.maxHp);
+  if(tierInfo.sparkRate>0){this.sparkT-=dt;
+   if(this.sparkT<=0){this.sparkT=1/tierInfo.sparkRate;
+    const sp=this.pos.clone();sp.y=0.5+Math.random()*1.6;
+    sp.x+=(Math.random()-0.5)*0.5;sp.z+=(Math.random()-0.5)*0.5;
+    this.sparkBurst(sp,tierInfo.tier>=4?6:4,Math.random()<0.5?0xffd34d:0x7ef9ff);
+    if(tierInfo.tier>=4&&Math.random()<0.22)this.shardBurst(sp,2);}}
   if(this.spawnLeft>0&&this.enemies.length<7){this.spawnEnemy();this.spawnLeft--;}
   for(const e of[...this.enemies]){
    const d=e.mesh.position.distanceTo(this.pos);
@@ -263,7 +303,13 @@ const Game={
    else if(d>1.9)e.mesh.position.add(dir.multiplyScalar(e.speed*dt));
    else{e.atkT-=dt;if(e.atkT<=0)e.windup=0.55;}}
   for(const p of[...this.particles]){p.life-=dt;
-   p.mesh.position.x+=p.vx*dt;p.mesh.position.y+=p.vy*dt;p.mesh.position.z+=p.vz*dt;p.vy-=9*dt;
+   p.mesh.position.x+=p.vx*dt;p.mesh.position.y+=p.vy*dt;p.mesh.position.z+=p.vz*dt;
+   p.vy-=(p.grav||9)*dt;
+   if(p.rx){p.mesh.rotation.x+=p.rx*dt;p.mesh.rotation.z+=(p.rz||0)*dt;}
+   if(p.shrink){const s=Math.max(0.05,Math.min(1,p.life*3));p.mesh.scale.set(s,s,s);
+    if(p.mesh.material.transparent)p.mesh.material.opacity=s;}
+   if(p.bounce&&p.mesh.position.y<0.06&&p.vy<0){p.mesh.position.y=0.06;
+    p.vy*=-0.38;p.vx*=0.6;p.vz*=0.6;if(p.rx)p.rx*=0.5;}
    if(p.life<=0){this.scene.remove(p.mesh);this.particles.splice(this.particles.indexOf(p),1);}}
   if(this.spawnLeft<=0&&this.enemies.length===0&&this.state==="play")this.waveClear();
   if(this.mp&&Net.ws&&(!this._netT||ts-this._netT>150)){this._netT=ts;

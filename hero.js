@@ -1,5 +1,5 @@
-// Procedural stylized anime heroine + Eve OBJ model (decimated from user-supplied
-// 46MB OBJ to ~56k tris, MTL Kd baked as vertex colors; no textures supplied).
+// Procedural stylized anime heroine + Eve OBJ model (gentle decimation of
+// user-supplied 46MB OBJ to ~148k tris; solid material colors, smooth normals).
 // Eve template is cached after first load; procedural hero is the fallback.
 const HeroFactory={
  eveTemplate:null,
@@ -43,6 +43,7 @@ const HeroFactory={
   ring.rotation.x=Math.PI/2;ring.position.y=0.06;g.add(ring);
   g.userData={wearMats:[dress,hair],armR,armL,blade,ring,skirt,legL:g.userData.legL,legR:g.userData.legR,arc:this.makeSlashArc(b.color)};
   g.add(g.userData.arc);
+  g.userData.damageFX=this.makeDamageFX(b.color);g.add(g.userData.damageFX);
   g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
   return g;},
  // OBJ parser: v (optional vertex colors r g b) + f. Normalizes to height 2.7,
@@ -62,32 +63,10 @@ const HeroFactory={
  // Procedural animation shader (no skeleton): breathing, run limb swing by
  // height/side regions, attack twist, dash lean, parry/ult lift.
  makeEveMaterial(){
-  const uniforms={uTime:{value:0},uMove:{value:0},uSwing:{value:0},
-   uDash:{value:0},uParry:{value:0},uUlt:{value:0}};
-  const mat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:false,
-   roughness:0.62,metalness:0.08,emissive:0x140a20,emissiveIntensity:0.35});
-  mat.onBeforeCompile=sh=>{
-   Object.assign(sh.uniforms,uniforms);
-   sh.vertexShader="uniform float uTime,uMove,uSwing,uDash,uParry,uUlt;\n"+
-    sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
-     float side=sign(position.x);
-     float legW=(1.0-smoothstep(0.15,1.45,position.y))*step(0.07,abs(position.x));
-     float armW=smoothstep(0.30,0.52,abs(position.x))*(1.0-smoothstep(1.95,2.35,position.y))*smoothstep(0.85,1.25,position.y);
-     float runPh=uTime*8.2;
-     transformed.z+=sin(runPh+side*3.14159)*0.15*legW*uMove;
-     transformed.y+=max(0.0,cos(runPh+side*3.14159))*0.045*legW*uMove;
-     transformed.z+=sin(runPh-side*3.14159)*0.09*armW*uMove;
-     transformed.x+=sin(uTime*1.4+position.y*1.6)*0.006*smoothstep(1.2,2.4,position.y);
-     transformed.y+=sin(uTime*1.8)*0.010*smoothstep(1.1,2.0,position.y)*(1.0-uMove);
-     float twist=uSwing*smoothstep(0.9,2.1,position.y);
-     float ca=cos(twist),sa=sin(twist);
-     transformed.xz=mat2(ca,-sa,sa,ca)*transformed.xz;
-     transformed.z+=uDash*0.22*smoothstep(0.4,2.4,position.y);
-     transformed.y+=uParry*0.05+uUlt*0.16*smoothstep(1.0,2.4,position.y);
-     transformed.xz*=1.0+uUlt*0.05*sin(uTime*22.0);`);
-  };
-  mat.userData.uniforms=uniforms;
-  return mat;},
+  // No vertex deformation (looked weird): animation is whole-body only
+  // (bob/lean/turn/lunge in engine.js). Smooth normals, solid colors.
+  return new THREE.MeshStandardMaterial({vertexColors:true,flatShading:false,
+   roughness:0.55,metalness:0.12,emissive:0x0d0618,emissiveIntensity:0.25});},
  makeSlashArc(color){
   const arc=new THREE.Mesh(new THREE.TorusGeometry(1.55,0.07,8,36,Math.PI*1.15),
    new THREE.MeshBasicMaterial({color:color||0xff5ee0,transparent:true,opacity:0,
@@ -131,30 +110,23 @@ const HeroFactory={
     for(let i=1;i+1<f.length;i++)idx.push(f[0],f[i],f[i+1]);}
   }
   if(!verts.length||!idx.length)throw new Error("empty obj");
-  // Smooth normals from indexed mesh, then expand to per-face palette colors.
-  const src=new THREE.BufferGeometry();
-  src.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
-  src.setIndex(idx);src.computeVertexNormals();src.computeBoundingBox();
-  const bb=src.boundingBox,size=new THREE.Vector3();bb.getSize(size);
-  const s=2.7/(size.y||1),cx=(bb.min.x+bb.max.x)/2,cz=(bb.min.z+bb.max.z)/2;
-  const pos=[],nor=[],col=[],sp=src.attributes.position.array,sn=src.attributes.normal.array;
-  for(let f=0;f<idx.length;f+=3){
-   const ids=[idx[f],idx[f+1],idx[f+2]];
-   const cy=ids.reduce((a,id)=>a+(sp[id*3+1]-bb.min.y)*s,0)/3;
-   let fc=[0.9,0.93,0.98];
-   if(hasCol){const votes={};
-    for(const id of ids){const c=this.paletteColor(cols[id*3],cols[id*3+1],cols[id*3+2],cy);
-     const k=c.join(",");votes[k]=(votes[k]||0)+1;}
-    fc=Object.keys(votes).sort((a,b)=>votes[b]-votes[a])[0].split(",").map(Number);}
-   for(const id of ids){
-    const pp=this.naturalPose((sp[id*3]-cx)*s,(sp[id*3+1]-bb.min.y)*s,(sp[id*3+2]-cz)*s);
-    pos.push(pp[0],pp[1],pp[2]);
-    nor.push(sn[id*3],sn[id*3+1],sn[id*3+2]);col.push(fc[0],fc[1],fc[2]);}}
+  // Indexed mesh + smooth normals + solid baked material colors.
+  // (Per-face expansion/palette voting caused glitter triangle noise.)
+  let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9,mnz=1e9,mxz=-1e9;
+  for(let i=0;i<verts.length;i+=3){
+   mnx=Math.min(mnx,verts[i]);mxx=Math.max(mxx,verts[i]);
+   mny=Math.min(mny,verts[i+1]);mxy=Math.max(mxy,verts[i+1]);
+   mnz=Math.min(mnz,verts[i+2]);mxz=Math.max(mxz,verts[i+2]);}
+  const s=2.7/((mxy-mny)||1),cx=(mnx+mxx)/2,cz=(mnz+mxz)/2;
+  const sp=verts;
+  const pos=new Float32Array(sp.length);
+  for(let i=0;i<sp.length;i+=3){
+   pos[i]=(sp[i]-cx)*s;pos[i+1]=(sp[i+1]-mny)*s;pos[i+2]=(sp[i+2]-cz)*s;}
   const geo=new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
-  geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
-  geo.userData.baseColor=new Float32Array(col);
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  geo.userData.baseColor=new Float32Array(cols);
   const mesh=new THREE.Mesh(geo,this.makeEveMaterial());
   mesh.castShadow=true;mesh.frustumCulled=false;
   const g=new THREE.Group();g.add(mesh);
@@ -162,9 +134,79 @@ const HeroFactory={
    new THREE.MeshBasicMaterial({color:color||0xff5ee0}));
   ring.rotation.x=Math.PI/2;ring.position.y=0.06;g.add(ring);
   const arc=this.makeSlashArc(color);g.add(arc);
+  const damageFX=this.makeDamageFX(color);g.add(damageFX);
   g.userData={armR:new THREE.Group(),armL:new THREE.Group(),ring,skirt:null,
-   isOBJ:true,arc,anim:{mesh,uniforms:mesh.material.userData.uniforms}};
+   isOBJ:true,arc,damageFX,anim:{mesh}};
   return g;},
+ // ---- Battle-damage tiers (armor only — never skin exposure) ----
+ // HP fraction -> tier 0 pristine .. 4 critical. Pure logic, harness-tested.
+ damageTier(hpFrac){
+  hpFrac=Math.max(0,Math.min(1,hpFrac===undefined?1:hpFrac));
+  if(hpFrac>=0.85)return{tier:0,label:"pristine",crack:0,sparkRate:0,desat:0};
+  if(hpFrac>=0.65)return{tier:1,label:"scuffed",crack:0.18,sparkRate:0,desat:0.15};
+  if(hpFrac>=0.45)return{tier:2,label:"cracked",crack:0.45,sparkRate:0,desat:0.32};
+  if(hpFrac>=0.25)return{tier:3,label:"heavy",crack:0.72,sparkRate:2.2,desat:0.5};
+  return{tier:4,label:"critical",crack:1,sparkRate:5,desat:0.68};},
+ // Continuous crack reveal from wear 0..1 (wear already mixes HP loss + waves).
+ crackAmount(wear){return Math.max(0,Math.min(1,((wear||0)-0.12)/0.62));},
+ // Desaturate toward luminance + darken. Pure, harness-tested.
+ desaturate(c,amt,darken){
+  const lum=0.299*c[0]+0.587*c[1]+0.114*c[2],k=1-(darken||0);
+  return c.map(v=>(v+(lum-v)*amt)*k);},
+ // Glowing armor crack lines hugging the body silhouette (torso/arms/legs),
+ // revealed progressively via drawRange as damage grows; nodes add glow dots.
+ // Deterministic layout (seeded) so every clone/repair looks consistent.
+ makeDamageFX(color){
+  let seed=1337;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const segs=[]; // {pts:[x,y,z,x,y,z],th:reveal threshold 0..1,col:[r,g,b]}
+  const palette=[[0.1,0.9,1.0],[1.0,0.37,0.85],[1.0,0.55,0.12]]; // cyan/magenta/ember
+  const radiusAt=y=>y<1.15?0.30:y<1.95?0.40:0.30;
+  for(let c=0;c<30;c++){
+   let y=0.35+rnd()*1.85;                 // legs..shoulders, never head/face
+   let a=rnd()*Math.PI*2;
+   const th=c/30,col=palette[c%3],steps=3+Math.floor(rnd()*3);
+   for(let s=0;s<steps;s++){
+    const y2=Math.max(0.25,Math.min(2.25,y+(rnd()-0.62)*0.34));
+    const a2=a+(rnd()-0.5)*0.85,r1=radiusAt(y)+0.015,r2=radiusAt(y2)+0.015;
+    segs.push({pts:[Math.sin(a)*r1,y,Math.cos(a)*r1,Math.sin(a2)*r2,y2,Math.cos(a2)*r2],
+     th:Math.min(1,th+s*0.03),col});
+    y=y2;a=a2;}}
+  segs.sort((p,q)=>p.th-q.th); // drawRange reveals lowest thresholds first
+  const pos=[],colA=[];
+  for(const s of segs){pos.push(...s.pts);colA.push(...s.col,...s.col);}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colA,3));
+  geo.setDrawRange(0,0);
+  const lines=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({
+   vertexColors:true,transparent:true,opacity:0,blending:THREE.AdditiveBlending,
+   depthWrite:false}));
+  const nodeGeo=new THREE.BufferGeometry();
+  nodeGeo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  nodeGeo.setAttribute("color",new THREE.Float32BufferAttribute(colA,3));
+  nodeGeo.setDrawRange(0,0);
+  const nodes=new THREE.Points(nodeGeo,new THREE.PointsMaterial({
+   size:0.055,vertexColors:true,transparent:true,opacity:0,
+   blending:THREE.AdditiveBlending,depthWrite:false}));
+  const g=new THREE.Group();g.name="damageFX";g.add(lines);g.add(nodes);
+  g.userData={lines,nodes,totalVerts:pos.length/3,crack:0};
+  g.visible=false;
+  return g;},
+ // Reveal/pulse cracks. crack 0..1; pulseT = time for flicker (optional).
+ setCracks(hero,crack,pulseT){
+  const fx=hero&&hero.userData.damageFX;if(!fx)return;
+  crack=Math.max(0,Math.min(1,crack||0));
+  fx.userData.crack=crack;
+  fx.visible=crack>0.02;
+  if(!fx.visible)return;
+  const n=Math.floor(fx.userData.totalVerts*crack/2)*2;
+  fx.userData.lines.geometry.setDrawRange(0,n);
+  fx.userData.nodes.geometry.setDrawRange(0,n);
+  const flicker=pulseT===undefined?1:0.78+0.22*Math.sin(pulseT*9)+
+   (crack>0.7?0.18*Math.sin(pulseT*37):0); // critical = unstable energy
+  const base=0.35+0.65*crack;
+  fx.userData.lines.material.opacity=Math.min(1,base*flicker);
+  fx.userData.nodes.material.opacity=Math.min(1,base*0.9*flicker);},
  // Battle-worn suit (tasteful): scuffs/dirt + torn OUTER panels revealing a
  // dark underlayer/armor beneath — always fully covered, never skin/nudity.
  // wear 0..1 scales with HP loss + waves; heal/new run repairs (wear drops).
@@ -173,33 +215,41 @@ const HeroFactory={
   if(!hero)return;
   const stage=Math.round(wear*20);
   if(hero.userData._wearStage===stage)return;hero.userData._wearStage=stage;
+  this.setCracks(hero,this.crackAmount(wear));
   if(hero.userData.wearMats)for(const m of hero.userData.wearMats){
    if(m.userData._base===undefined)m.userData._base=m.color.getHex();
-   m.color.setHex(m.userData._base).multiplyScalar(1-wear*0.38);}
+   m.color.setHex(m.userData._base);
+   const d=this.desaturate([m.color.r,m.color.g,m.color.b],wear*0.55,wear*0.38);
+   m.color.setRGB(d[0],d[1],d[2]);}
   hero.traverse(o=>{
-   if(!o.isMesh||!o.geometry||!o.geometry.userData.baseColor)return;
+   if(!o.isMesh||!o.geometry||!(o.geometry.userData&&o.geometry.userData.baseColor))return;
    const base=o.geometry.userData.baseColor,posA=o.geometry.attributes.position.array;
    const colA=o.geometry.attributes.color.array;
    const under=[0.06,0.07,0.13]; // dark underlayer/armor under torn panels
+   const crackAmt=this.crackAmount(wear);
    for(let i=0;i<base.length;i+=3){
     const r=base[i],g=base[i+1],b=base[i+2];
     const isSkin=r>0.9&&g>0.6&&g<0.85&&b<0.7;
     const isHair=r<0.12&&g<0.1&&b<0.2;
     const x=posA[i],y=posA[i+1],z=posA[i+2];
-    const h=Math.abs(Math.sin(x*37.7+y*61.3+z*23.9)*43758.5453)%1; // deterministic
-    if(!isSkin&&!isHair&&h<wear*0.5){ // torn outer panel -> underlayer
+    // smooth low-frequency wear only (hash speckle caused glitter noise)
+    const patch=0.5+0.5*Math.sin(x*3.1+y*2.3)*Math.sin(y*2.7-z*3.7);
+    if(!isSkin&&!isHair&&wear>0.35&&patch>1.15-wear*0.55){ // torn panel -> underlayer
      colA[i]=under[0];colA[i+1]=under[1];colA[i+2]=under[2];}
-    else{const dirt=isSkin||isHair?wear*0.10:wear*(0.18+0.35*h);
-     colA[i]=r*(1-dirt)+0.16*dirt;colA[i+1]=g*(1-dirt)+0.13*dirt;
-     colA[i+2]=b*(1-dirt)+0.10*dirt;}}
+    else{const dirt=isSkin||isHair?wear*0.06:wear*(0.12+0.22*patch);
+     let cr=r*(1-dirt)+0.16*dirt,cg=g*(1-dirt)+0.13*dirt,cb=b*(1-dirt)+0.10*dirt;
+     const d=this.desaturate([cr,cg,cb],isSkin||isHair?wear*0.18:wear*0.55,0);
+     colA[i]=d[0];colA[i+1]=d[1];colA[i+2]=d[2];}}
    o.geometry.attributes.color.needsUpdate=true;});},
  cloneEve(stats){
   const g=this.eveTemplate.clone(true);
   const mesh=g.children[0];mesh.geometry=mesh.geometry.clone();mesh.material=this.makeEveMaterial(); // own uniforms
   const arc=g.children[2]||null;
   if(arc)arc.material=arc.material.clone();
+  const damageFX=g.getObjectByName("damageFX")||null;
+  if(damageFX)damageFX.traverse(o=>{if(o.material)o.material=o.material.clone();});
   g.userData={armR:new THREE.Group(),armL:new THREE.Group(),
-   ring:g.children[1]||null,skirt:null,isOBJ:true,arc,
-   anim:{mesh,uniforms:mesh.material.userData.uniforms}};
+   ring:g.children[1]||null,skirt:null,isOBJ:true,arc,damageFX,
+   anim:{mesh}};
   return g;}
 };
