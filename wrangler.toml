@@ -1,0 +1,12 @@
+# NEON STARLIGHT BLADE — static site on Cloudflare Workers
+# Cloudflare dashboard: root directory "/", deploy command "npx wrangler deploy"
+name = "neon-starlight-blade"
+compatibility_date = "2025-04-01"
+workers_dev = true
+
+# Serve the game (index.html, *.js, eve.obj) as static assets.
+# No Worker script needed: assets-only deployment.
+[assets]
+directory = "."
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
