@@ -7,8 +7,11 @@
   e.addEventListener("pointerdown",ev=>{if(DiySys.editing)return;ev.preventDefault();fn();});};
  try{Game.init();}catch(err){$("load-error").style.display="flex";console.error(err);}
  UI.applyLang();UI.showMenu();DiySys.applyLayout();
- bind("btn-start",()=>Game.start(false));
- bind("btn-retry",()=>Game.start(false));
+ const safeStart=mp=>{try{Game.start(mp);}catch(err){console.error(err);
+   try{Game.state="play";UI.showGame();UI.updateHud();UI.toast("START recovered ✦");}
+   catch(e2){UI.showMenu();UI.toast("START failed — reload");}}};
+ bind("btn-start",()=>safeStart(false));
+ bind("btn-retry",()=>safeStart(false));
  bind("btn-lang",()=>{SaveSys.data.lang=SaveSys.data.lang==="zh"?"en":"zh";SaveSys.save();UI.applyLang();});
  bind("btn-open-gacha",()=>{UI.renderGachaInfo();UI.showPanel("panel-gacha");});
  bind("btn-open-chars",()=>{UI.renderChars();UI.showPanel("panel-chars");});
@@ -63,7 +66,7 @@
    UI.lobbyStatus(t("waiting"));}
   else if(m.type==="__host_left"||m.type==="__closed"){
    if(Game.state==="play")UI.toast("HOST LEFT");UI.renderLobby();}
-  else if(m.data&&m.data.kind==="start"){UI.toast("MATCH START ✦");Game.start(true);}
+  else if(m.data&&m.data.kind==="start"){UI.toast("MATCH START ✦");safeStart(true);}
   else if(m.data&&m.data.kind==="state"){Game.remoteState=m.data;
    if(!Game.ghost){const st=SaveSys.charStats(m.data.char||"luna");
     Game.ghost=HeroFactory.build(st);Game.ghost.traverse(o=>{if(o.material){o.material=o.material.clone();
@@ -75,7 +78,7 @@
   if(code.length<4)return;UI.lobbyStatus("…");
   try{await Net.connect(code,"client");UI.lobbyStatus(t("waiting")+" "+code);UI.renderLobby();}
   catch(e){UI.lobbyStatus("✕ "+e.message);}});
- bind("btn-start-match",()=>{Net.send({kind:"start"});Game.start(true);});
+ bind("btn-start-match",()=>{Net.send({kind:"start"});safeStart(true);});
  // Hot update: poll version.json (never cached); banner -> reload into new build.
  // Previously only hardcoded ?v= + SW existed, so an open page never learned of
  // a new deploy (Cloudflare static + cached index) until manual refresh.
@@ -95,5 +98,5 @@
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
    if(hadController&&!reloaded){reloaded=true;location.reload();}});
-  navigator.serviceWorker.register("sw.js?v=20261212-fusion9").catch(()=>{});}
+  navigator.serviceWorker.register("sw.js?v=20261212-fusion10").catch(()=>{});}
 })();

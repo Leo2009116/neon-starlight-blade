@@ -266,9 +266,9 @@ const HeroFactory={
    const crackAmt=this.crackAmount(wear);
    for(let i=0;i<base.length;i+=3){
     const r=base[i],g=base[i+1],b=base[i+2];
+    const x=posA[i],y=posA[i+1],z=posA[i+2];
     const isSkin=r>0.72&&r<0.9&&g>0.42&&g<0.62&&b<0.5;
     const isHair=r<0.5&&g<0.2&&b>0.15&&b<0.6&&y>2.1;
-    const x=posA[i],y=posA[i+1],z=posA[i+2];
     // smooth low-frequency wear only (hash speckle caused glitter noise)
     const patch=0.5+0.5*Math.sin(x*3.1+y*2.3)*Math.sin(y*2.7-z*3.7);
     if(!isSkin&&!isHair&&wear>0.35&&patch>1.15-wear*0.55){ // torn panel -> underlayer

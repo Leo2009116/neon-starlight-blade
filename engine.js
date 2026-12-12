@@ -87,7 +87,7 @@ const Game={
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
  async tryLoadEveOBJ(){try{const parts=await Promise.all([0,1,2,3].map(i=>
-    fetch("eve-0"+i+".obj?v=20261212-fusion9").then(r=>{if(!r.ok)throw 0;return r.text();})));
+    fetch("eve-0"+i+".obj?v=20261212-fusion10").then(r=>{if(!r.ok)throw 0;return r.text();})));
    const txt=parts.join("");if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();
