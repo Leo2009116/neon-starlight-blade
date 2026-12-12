@@ -1,6 +1,6 @@
 # NEON STARLIGHT BLADE — static site on Cloudflare Workers
 # Cloudflare dashboard: root directory "/", deploy command "npx wrangler deploy"
-name = "neon-starlight-blade"
+name = "nsb"
 compatibility_date = "2025-04-01"
 workers_dev = true
 
