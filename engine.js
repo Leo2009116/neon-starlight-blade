@@ -16,14 +16,18 @@ const Game={
   this.renderer.setSize(innerWidth,innerHeight);
   this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
   this.renderer.shadowMap.enabled=true;
+  // Fusion8 exposure fix: ACES filmic + sRGB output stops Eve blowing out to white.
+  this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  this.renderer.toneMappingExposure=0.72;
+  if(THREE.sRGBEncoding!==undefined)this.renderer.outputEncoding=THREE.sRGBEncoding;
   document.getElementById("game-canvas").appendChild(this.renderer.domElement);
-  this.scene.add(new THREE.AmbientLight(0x8899ff,0.75));
-  const key=new THREE.DirectionalLight(0xffffff,1.15);key.position.set(6,12,4);
+  this.scene.add(new THREE.AmbientLight(0x8899ff,0.28));
+  const key=new THREE.DirectionalLight(0xfff2e6,0.72);key.position.set(6,12,4);
   key.castShadow=true;this.scene.add(key);
-  const pink=new THREE.PointLight(0xff2e93,1.4,30);pink.position.set(-8,5,-6);this.scene.add(pink);
-  const cyan=new THREE.PointLight(0x00e5ff,1.4,30);cyan.position.set(8,5,6);this.scene.add(cyan);
-  const rim=new THREE.DirectionalLight(0xff5ee0,0.9);rim.position.set(-4,6,-9);this.scene.add(rim);
-  this.scene.add(new THREE.HemisphereLight(0xbfe9ff,0x241040,0.55));
+  const pink=new THREE.PointLight(0xff2e93,0.55,30);pink.position.set(-8,5,-6);this.scene.add(pink);
+  const cyan=new THREE.PointLight(0x00e5ff,0.55,30);cyan.position.set(8,5,6);this.scene.add(cyan);
+  const rim=new THREE.DirectionalLight(0xff5ee0,0.42);rim.position.set(-4,6,-9);this.scene.add(rim);
+  this.scene.add(new THREE.HemisphereLight(0xbfe9ff,0x241040,0.25));
   const ground=new THREE.Mesh(new THREE.CircleGeometry(17,48),
    new THREE.MeshStandardMaterial({color:0x14102e,roughness:0.85,metalness:0.3}));
   ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.scene.add(ground);
@@ -82,7 +86,7 @@ const Game={
   this.stats=SaveSys.charStats(SaveSys.data.selected);
   this.hero=HeroFactory.build(this.stats);this.hero.position.copy(this.pos);this.scene.add(this.hero);},
  async tryLoadEveOBJ(){try{const parts=await Promise.all([0,1,2,3].map(i=>
-    fetch("eve-0"+i+".obj?v=20261212-fusion7").then(r=>{if(!r.ok)throw 0;return r.text();})));
+    fetch("eve-0"+i+".obj?v=20261212-fusion8").then(r=>{if(!r.ok)throw 0;return r.text();})));
    const txt=parts.join("");if(!/^\s*v\s/m.test(txt))return;
    HeroFactory.eveTemplate=HeroFactory.parseOBJ(txt,0xff5ee0);
    if(this.stats.base.id==="eve")this.rebuildHero();

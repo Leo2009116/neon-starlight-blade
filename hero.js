@@ -6,8 +6,8 @@ const HeroFactory={
  build(stats){
   if(stats.base.id==="eve"&&this.eveTemplate)return this.cloneEve(stats);
   const b=stats.base,g=new THREE.Group();
-  const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.45,metalness:0.25,emissive:c,emissiveIntensity:0.12});
-  const skin=mat(0xffd9c4),dress=mat(b.dress),hair=mat(b.hair),glow=new THREE.MeshBasicMaterial({color:b.color});
+  const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.45,metalness:0.25,emissive:c,emissiveIntensity:0.05});
+  const skin=mat(0xd99a76),dress=mat(b.dress),hair=mat(b.hair),glow=new THREE.MeshBasicMaterial({color:b.color});
   const skirt=new THREE.Mesh(new THREE.ConeGeometry(0.55,0.9,18,1,true),dress);skirt.position.y=0.95;g.add(skirt);
   const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.34,0.75,14),dress);torso.position.y=1.65;g.add(torso);
   const belt=new THREE.Mesh(new THREE.TorusGeometry(0.32,0.05,8,24),glow);belt.rotation.x=Math.PI/2;belt.position.y=1.32;g.add(belt);
@@ -54,19 +54,19 @@ const HeroFactory={
  paletteColor(r,g,b,y){
   const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
   if(mx<0.09)return[0.07,0.05,0.15];                    // dark hair
-  if(r>0.42&&r>g*1.18&&g>b*1.12)return[1.0,0.71,0.54]; // skin
+  if(r>0.42&&r>g*1.18&&g>b*1.12)return[0.82,0.52,0.38]; // skin (deeper, survives lighting)
   if(b>r*1.25&&b>0.45)return[0.08,0.85,1.0];            // neon cyan accent
   if(mx<0.34)return[0.09,0.11,0.23];                    // dark suit panels
-  if(mx-mn<0.10&&mx>0.55)return[0.97,0.98,1.0];        // white/silver suit
+  if(mx-mn<0.10&&mx>0.55)return[0.62,0.68,0.82];        // silver-blue suit (not blown white)
   if(y<0.55)return[0.13,0.09,0.27];                     // boots
-  return[0.70,0.79,0.96];},                             // silver suit
+  return[0.55,0.62,0.78];},                             // silver suit
  // Procedural animation shader (no skeleton): breathing, run limb swing by
  // height/side regions, attack twist, dash lean, parry/ult lift.
  makeEveMaterial(){
   // No vertex deformation (looked weird): animation is whole-body only
   // (bob/lean/turn/lunge in engine.js). Smooth normals, solid colors.
-  return new THREE.MeshStandardMaterial({vertexColors:true,flatShading:false,
-   roughness:0.55,metalness:0.12,emissive:0x0d0618,emissiveIntensity:0.25});},
+  return new THREE.MeshStandardMaterial({color:0xc7cede,vertexColors:true,flatShading:false,
+   roughness:0.68,metalness:0.04,emissive:0x0d0618,emissiveIntensity:0.05});},
  makeSlashArc(color){
   const arc=new THREE.Mesh(new THREE.TorusGeometry(1.55,0.07,8,36,Math.PI*1.15),
    new THREE.MeshBasicMaterial({color:color||0xff5ee0,transparent:true,opacity:0,
@@ -122,6 +122,14 @@ const HeroFactory={
   const pos=new Float32Array(sp.length);
   for(let i=0;i<sp.length;i+=3){
    pos[i]=(sp[i]-cx)*s;pos[i+1]=(sp[i+1]-mny)*s;pos[i+2]=(sp[i+2]-cz)*s;}
+  // Fusion8: baked near-white suit/skin blew out under scene lights.
+  // Remap to mid-tone silver-blue suit + warm visible skin before first render.
+  for(let i=0;i<cols.length;i+=3){
+   const r=cols[i],g=cols[i+1],b=cols[i+2];
+   if(r>0.9&&g>0.6&&g<0.85&&b<0.7){cols[i]=0.82;cols[i+1]=0.52;cols[i+2]=0.38;}        // skin
+   else if(r>0.93&&g>0.93&&b>0.93){cols[i]=0.62;cols[i+1]=0.68;cols[i+2]=0.82;}          // white suit
+   else if(r>0.8&&g>0.82&&b>0.9){cols[i]=0.55;cols[i+1]=0.62;cols[i+2]=0.78;}            // silver suit
+   else if(r>0.9&&g>0.78&&b>0.78){cols[i]=0.72;cols[i+1]=0.55;cols[i+2]=0.58;}}          // pale trim
   const geo=new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));
@@ -229,7 +237,7 @@ const HeroFactory={
    const crackAmt=this.crackAmount(wear);
    for(let i=0;i<base.length;i+=3){
     const r=base[i],g=base[i+1],b=base[i+2];
-    const isSkin=r>0.9&&g>0.6&&g<0.85&&b<0.7;
+    const isSkin=r>0.72&&r<0.9&&g>0.42&&g<0.62&&b<0.5;
     const isHair=r<0.12&&g<0.1&&b<0.2;
     const x=posA[i],y=posA[i+1],z=posA[i+2];
     // smooth low-frequency wear only (hash speckle caused glitter noise)
